@@ -2414,6 +2414,10 @@
     sttInterim: "",
     sttStage: "",
     dictationText: "",
+    recActive: false,
+    recAudioUrl: "",
+    recError: "",
+    recSeconds: 0,
     ttsPlaying: false,
     ttsAccent: "",
     ttsStatusMsg: "",
@@ -2652,6 +2656,21 @@
           </div>
           ${ui.ttsStatusMsg ? `<div class="tiny" style="color:#b45309;font-weight:600;">${esc(ui.ttsStatusMsg)}</div>` : ""}
 
+          <div class="tip-box" style="background:rgba(255,255,255,.88);border:1.5px solid rgba(124,108,240,.25);display:grid;gap:10px;">
+            <div style="font-size:13px;font-weight:800;color:var(--primary,#6d28d9);">🎙️ Record & Listen to Your Voice</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${ui.recActive
+                ? `<button class="btn-peach" id="btnRecStop" type="button" style="flex:1;min-height:48px;font-weight:800;">⏹ Stop (${ui.recSeconds}s)</button>`
+                : `<button class="btn-mint" id="btnRecStart" type="button" style="flex:1;min-height:48px;font-weight:800;">🎙️ ${ui.recAudioUrl ? "Record Again" : "Record My Voice"}</button>`}
+              ${(!ui.recActive && ui.recAudioUrl)
+                ? `<button class="btn-secondary" id="btnRecPlay" type="button" style="min-height:48px;padding:0 16px;font-weight:800;">▶️ Play My Voice</button>`
+                : ""}
+            </div>
+            ${ui.recActive ? `<div style="font-size:12.5px;color:#991b1b;font-weight:700;">🔴 Recording... Say “${esc(item.word)}” clearly, then tap Stop!</div>` : ""}
+            ${(!ui.recActive && ui.recAudioUrl) ? `<audio id="myVoicePlayer" controls playsinline src="${ui.recAudioUrl}" style="width:100%;height:40px;"></audio>` : ""}
+            ${ui.recError ? `<div style="font-size:12px;color:#b45309;font-weight:600;">${esc(ui.recError)}</div>` : ""}
+          </div>
+
           <div class="tip-box">
             <strong>Pronunciation & Stress:</strong> Emphasise the capitalised syllable: <strong>${esc(item.stress)}</strong> · IPA: ${esc(item.ipa)}
             ${(() => {
@@ -2862,6 +2881,91 @@
     }, 3500);
   }
 
+  let _mediaRecorder = null;
+  let _mediaStream = null;
+  let _recChunks = [];
+  let _recTick = null;
+
+  function stopVoiceRecorder(discard = false) {
+    if (_recTick) { clearInterval(_recTick); _recTick = null; }
+    if (_mediaRecorder && _mediaRecorder.state !== "inactive") {
+      try { _mediaRecorder.stop(); } catch {}
+    } else if (discard && _mediaStream) {
+      try { _mediaStream.getTracks().forEach(t => t.stop()); } catch {}
+      _mediaStream = null;
+    }
+    ui.recActive = false;
+  }
+
+  function clearVoiceRecording() {
+    stopVoiceRecorder(true);
+    if (ui.recAudioUrl) {
+      try { URL.revokeObjectURL(ui.recAudioUrl); } catch {}
+      ui.recAudioUrl = "";
+    }
+    ui.recError = "";
+    ui.recSeconds = 0;
+  }
+
+  async function startVoiceRecorder() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      ui.recError = "Voice recording is not available in this browser view. Open the Safari web link to record and replay!";
+      renderMissionCard();
+      return;
+    }
+    // Stop any playing MP3/audio first
+    try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+    ui.recError = "";
+    ui.recSeconds = 0;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      _mediaStream = stream;
+      _recChunks = [];
+      let opts = {};
+      if (MediaRecorder.isTypeSupported) {
+        if (MediaRecorder.isTypeSupported("audio/mp4")) opts = { mimeType: "audio/mp4" };
+        else if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) opts = { mimeType: "audio/webm;codecs=opus" };
+        else if (MediaRecorder.isTypeSupported("audio/webm")) opts = { mimeType: "audio/webm" };
+      }
+      const mr = new MediaRecorder(stream, opts);
+      _mediaRecorder = mr;
+      mr.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) _recChunks.push(e.data);
+      };
+      mr.onstop = () => {
+        if (_recTick) { clearInterval(_recTick); _recTick = null; }
+        try { stream.getTracks().forEach(t => t.stop()); } catch {}
+        _mediaStream = null;
+        _mediaRecorder = null;
+        ui.recActive = false;
+        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+        if (_recChunks.length) {
+          if (ui.recAudioUrl) { try { URL.revokeObjectURL(ui.recAudioUrl); } catch {} }
+          const mime = mr.mimeType || opts.mimeType || "audio/mp4";
+          const blob = new Blob(_recChunks, { type: mime });
+          ui.recAudioUrl = URL.createObjectURL(blob);
+        }
+        renderMissionCard();
+      };
+      mr.start();
+      ui.recActive = true;
+      _recTick = setInterval(() => {
+        ui.recSeconds += 1;
+        const btn = $("btnRecStop");
+        if (btn) btn.textContent = `⏹ Stop (${ui.recSeconds}s)`;
+        if (ui.recSeconds >= 15) stopVoiceRecorder();
+      }, 1000);
+      renderMissionCard();
+    } catch (err) {
+      ui.recActive = false;
+      ui.recError = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"))
+        ? "Microphone access blocked. Open iPad Settings → Safari → Microphone → Allow."
+        : "Could not access microphone here. Try reloading in Safari.";
+      renderMissionCard();
+    }
+  }
+
   function bindMissionEvents(item) {
     $("btnQuickSpeakUS")?.addEventListener("click", () => playWordAudio(item.word, 0.92, "us"));
     $("btnQuickSpeakUK")?.addEventListener("click", () => playWordAudio(item.word, 0.92, "uk"));
@@ -2876,6 +2980,13 @@
 
     if (ui.step === 1) {
       $("btnTtsNormal")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
+      $("btnRecStart")?.addEventListener("click", () => startVoiceRecorder());
+      $("btnRecStop")?.addEventListener("click", () => stopVoiceRecorder());
+      $("btnRecPlay")?.addEventListener("click", () => {
+        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+        const el = $("myVoicePlayer");
+        if (el) { el.currentTime = 0; el.play().catch(() => {}); }
+      });
       document.querySelectorAll("[data-shadow]").forEach(b => {
         b.addEventListener("click", () => {
           const i = Number(b.dataset.shadow);
@@ -3003,6 +3114,7 @@
 
   function selectWord(wordId) {
     PronunciationProvider.stopListening();
+    clearVoiceRecording();
     ui.activeWordId = wordId;
     ui.step = 1;
     ui.shadowLocal = [false];
