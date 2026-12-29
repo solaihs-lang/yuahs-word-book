@@ -2895,16 +2895,6 @@
 
           <div class="row-between" style="margin-top:4px;gap:8px;flex-wrap:wrap;">
             <button class="btn-peach" id="btnMarkReview" type="button">Mark for Review</button>
-            ${(() => {
-              const rem = ui.sessionIds.filter(id => {
-                if (id === item.id) return false;
-                const rp = getProg(id);
-                return !rp.done && !rp.stickerEarned && (rp.shadowCount || 0) < 1;
-              });
-              return rem.length
-                ? `<button class="btn-secondary" id="btnNextRemaining" type="button">Next Word (${rem.length} left) →</button>`
-                : "";
-            })()}
             <button class="${step1Done ? "btn-mint" : "btn-primary"}" id="btnNextStep2" type="button">${step1Done ? "✓ Next: Academic Writing →" : "Next: Academic Writing →"}</button>
           </div>
         </div>`;
@@ -3321,14 +3311,6 @@
           renderTodayStrip();
           renderMissionCard();
         });
-      });
-      $("btnNextRemaining")?.addEventListener("click", () => {
-        const rem = ui.sessionIds.filter(id => {
-          if (id === item.id) return false;
-          const rp = getProg(id);
-          return !rp.done && !rp.stickerEarned && (rp.shadowCount || 0) < 1;
-        });
-        if (rem.length) selectWord(rem[0]);
       });
       $("btnMarkReview")?.addEventListener("click", () => {
         const p = getProg(item.id);
@@ -3813,29 +3795,31 @@
 
   function renderCalendarTab() {
     const today = todayStr();
+    const sel = ui.calSelectedDate || today;
     const completedDays = getCompletedDays();
-    const todayDone = completedDays.includes(today);
+    const selDone = completedDays.includes(sel);
+    const selWords = getWordsForDate(sel);
     const last = StorageAdapter.get("y6_last_completed_session", null);
     const needsGate = !!(last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate);
-    const todayWordsDone = ui.sessionIds.filter(id => getProg(id).done).length;
+    const selDoneCount = selWords.filter(w => getProg(w.id).done).length;
 
-    $("calHeroDate").textContent = fmtDateNice(today);
-    if (todayDone) {
-      $("calHeroTitle").textContent = `${getDayEmoji(today)} Today’s sticker is collected!`;
-      $("calHeroSub").textContent = needsGate
-        ? "Want to practice more? Pass a quick review of your last set to unlock a new one."
-        : "Great effort today! Tap Start to continue practicing.";
-      $("btnCalStartStudy").textContent = "✨ Start Next Session →";
-    } else if (todayWordsDone > 0) {
-      $("calHeroTitle").textContent = `${todayWordsDone}/${ui.sessionIds.length} words finished today!`;
-      $("calHeroSub").textContent = `Finish ${Math.max(0, ui.sessionIds.length - todayWordsDone)} more to earn today’s sticker on the calendar.`;
-      $("btnCalStartStudy").textContent = "🚀 Continue Today’s Study";
+    $("calHeroDate").textContent = fmtDateNice(sel);
+    if (selDone) {
+      $("calHeroTitle").textContent = `${getDayEmoji(sel)} Session completed!`;
+      $("calHeroSub").textContent = sel === today
+        ? "Today’s sticker is already on your calendar! Want extra practice?"
+        : "You already earned a sticker on this date.";
+      $("btnCalStartStudy").textContent = "🔁 Extra Practice";
+    } else if (selWords.length > 0) {
+      $("calHeroTitle").textContent = `${selDoneCount || selWords.length} word${(selDoneCount || selWords.length) === 1 ? "" : "s"} in progress`;
+      $("calHeroSub").textContent = "Continue this session to earn a sticker on your calendar!";
+      $("btnCalStartStudy").textContent = "🚀 Start Session";
     } else {
-      $("calHeroTitle").textContent = "Ready for today’s words?";
+      $("calHeroTitle").textContent = "No session yet for this date";
       $("calHeroSub").textContent = needsGate
         ? "Quick Warm-Up Check on your last session first, then unlock 5 new words!"
-        : "Complete 5 words to earn a sticker on your calendar!";
-      $("btnCalStartStudy").textContent = "🚀 Start Today’s Study";
+        : "Tap Start Session to study 5 words and earn a sticker!";
+      $("btnCalStartStudy").textContent = "🚀 Start Session";
     }
 
     const y = ui.calYear;
@@ -3872,9 +3856,8 @@
     });
 
     const detail = $("calendarDayDetail");
-    const sel = ui.calSelectedDate;
     const selSticker = completedDays.includes(sel) ? getDayEmoji(sel) : "";
-    const words = getWordsForDate(sel);
+    const words = selWords;
     if (!sel || (!selSticker && words.length === 0)) {
       detail.classList.add("hidden");
       return;
