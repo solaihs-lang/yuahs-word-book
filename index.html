@@ -1866,6 +1866,7 @@
     hasTTS: true,
     hasSTT: typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
     _voices: [],
+    _rec: null,
     _activeRec: null,
     _listenTimer: null,
     _audio: null,
@@ -1966,48 +1967,68 @@
       this._activeRec = null;
       if (old) {
         try { old.onstart = null; old.onresult = null; old.onerror = null; old.onnomatch = null; old.onend = null; } catch {}
-        try { old.stop(); } catch { try { old.abort(); } catch {} }
+        try { old.abort(); } catch {}
       }
+    },
+    _ensureRec() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return null;
+      if (!this._rec) {
+        this._rec = new SR();
+        this._rec.lang = "en-US";
+        this._rec.continuous = false;
+        this._rec.maxAlternatives = 5;
+        this._rec.interimResults = true;
+      }
+      return this._rec;
     },
     /* Future external API hook (e.g. Azure Pronunciation Assessment / Whisper) */
     recognizeOnce(onResult, onError, callbacks = {}) {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) { onError("unsupported"); return null; }
-      // Cancel any stale session cleanly, then start SYNCHRONOUSLY inside user tap gesture (iPadOS Safari requirement!)
+      if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+        onError("unsupported");
+        return null;
+      }
+      // Pause any MP3 playback cleanly so iPadOS releases playback session
+      try {
+        if (this._audio) {
+          this._audio.pause();
+          this._audio.currentTime = 0;
+        }
+      } catch {}
       if (this._listenTimer) {
         clearTimeout(this._listenTimer);
         this._listenTimer = null;
       }
-      const prev = this._activeRec;
-      this._activeRec = null;
-      if (prev) {
-        try { prev.onstart = null; prev.onresult = null; prev.onerror = null; prev.onnomatch = null; prev.onend = null; } catch {}
-        try { prev.abort(); } catch {}
-      }
-      let settled = false;
-      const finish = () => {
-        if (this._listenTimer) { clearTimeout(this._listenTimer); this._listenTimer = null; }
-      };
-      try {
-        const rec = new SR();
+
+      const attachAndStart = (rec) => {
         this._activeRec = rec;
+        let settled = false;
         let gotResult = false;
         let gotError = false;
+        let latestAlts = [];
+        const finish = () => {
+          if (this._listenTimer) { clearTimeout(this._listenTimer); this._listenTimer = null; }
+        };
         rec.lang = "en-US";
-        rec.interimResults = false;
-        rec.maxAlternatives = 5;
         rec.continuous = false;
+        rec.maxAlternatives = 5;
+        rec.interimResults = true;
+
         rec.onstart = () => callbacks.onStart?.();
         rec.onresult = (e) => {
           if (settled) return;
-          settled = true;
-          gotResult = true;
-          finish();
-          const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
-          this._activeRec = null;
-          try { rec.onstart = null; rec.onresult = null; rec.onerror = null; rec.onnomatch = null; rec.onend = null; } catch {}
-          try { rec.stop(); } catch {}
-          onResult(alts);
+          const res = e.results[e.results.length - 1];
+          if (!res) return;
+          const alts = Array.from(res).map(a => a.transcript).filter(Boolean);
+          if (alts.length) latestAlts = alts;
+          if (res.isFinal && alts.length) {
+            settled = true;
+            gotResult = true;
+            finish();
+            this._activeRec = null;
+            // Let continuous=false close the audio stream naturally on iPadOS Safari!
+            onResult(alts);
+          }
         };
         rec.onnomatch = () => {
           if (settled) return;
@@ -2015,46 +2036,71 @@
           gotError = true;
           finish();
           this._activeRec = null;
-          try { rec.stop(); } catch {}
           onError("no-speech");
         };
         rec.onerror = (e) => {
           if (settled) return;
+          if (latestAlts.length && (e?.error === "no-speech" || e?.error === "aborted")) {
+            settled = true;
+            gotResult = true;
+            finish();
+            this._activeRec = null;
+            onResult(latestAlts);
+            return;
+          }
           settled = true;
           gotError = true;
           finish();
           this._activeRec = null;
-          try { rec.stop(); } catch {}
           onError(e?.error || "error");
         };
         rec.onend = () => {
           finish();
           if (this._activeRec === rec) this._activeRec = null;
           if (!settled) {
-            settled = true;
-            callbacks.onEnd?.(gotResult, gotError);
+            if (latestAlts.length) {
+              settled = true;
+              gotResult = true;
+              onResult(latestAlts);
+            } else {
+              settled = true;
+              callbacks.onEnd?.(gotResult, gotError);
+            }
           }
         };
         this._listenTimer = setTimeout(() => {
           if (!settled) {
             settled = true;
             this._activeRec = null;
-            try { rec.onstart = null; rec.onresult = null; rec.onerror = null; rec.onnomatch = null; rec.onend = null; } catch {}
-            try { rec.abort(); } catch {}
-            onError("no-speech");
+            if (latestAlts.length) {
+              onResult(latestAlts);
+            } else {
+              try { rec.abort(); } catch {}
+              onError("no-speech");
+            }
           }
         }, 8000);
         // CRITICAL: Synchronous call inside click handler for iPadOS Safari!
         rec.start();
         return rec;
-      } catch (err) {
-        finish();
-        this._activeRec = null;
-        if (!settled) {
-          settled = true;
+      };
+
+      try {
+        // Reuse single SpeechRecognition instance so iPadOS Safari doesn't hand back a muted stream on retry
+        const rec = this._ensureRec();
+        return attachAndStart(rec);
+      } catch {
+        // If previous instance was still ending (InvalidStateError), reset and create one fresh synchronously
+        try { if (this._rec) this._rec.abort(); } catch {}
+        this._rec = null;
+        try {
+          const fresh = this._ensureRec();
+          return attachAndStart(fresh);
+        } catch {
+          this._activeRec = null;
           onError("blocked");
+          return null;
         }
-        return null;
       }
     },
     scoreWord(targetWord, transcripts) {
