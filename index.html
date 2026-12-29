@@ -1132,6 +1132,21 @@
 
       <!-- TAB: STICKERS -->
       <div id="tab-stickers" class="hidden">
+        <section class="card hidden" id="stickerDoneBanner" style="background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:2px solid rgba(16,185,129,.35);margin-bottom:12px;">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+            <div style="display:flex;gap:10px;align-items:center;min-width:220px;flex:1;">
+              <div id="stickerDoneEmoji" style="font-size:40px;line-height:1;">🌟</div>
+              <div>
+                <div style="font-size:17px;font-weight:800;color:#065f46;">🎉 Well Done, Yuah! All Done for Today!</div>
+                <div style="font-size:13px;color:#374151;">Your sticker is placed below! 수고 많았어요. What would you like to do next?</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnBannerNext" type="button" style="min-height:42px;padding:0 14px;font-weight:800;">Start Next Session →</button>
+              <button class="btn-secondary" id="btnBannerClose" type="button" style="min-height:42px;padding:0 14px;font-weight:700;">Close for Today</button>
+            </div>
+          </div>
+        </section>
         <section class="card">
           <div class="card-title-row">
             <div>
@@ -3374,7 +3389,13 @@
         ui.pickedStickerId = d;
         launchConfetti();
         renderAll();
-        openAllDoneModal(skin);
+        switchTab("stickers");
+        const banner = $("stickerDoneBanner");
+        if (banner) {
+          $("stickerDoneEmoji").textContent = skin;
+          banner.classList.remove("hidden");
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
       });
       $("btnGoStickers")?.addEventListener("click", () => {
         ui.pickedStickerId = todayStr();
@@ -3806,6 +3827,27 @@
     $("allDoneEmoji").textContent = skinEmoji || "🌟";
     modal.classList.remove("hidden");
   }
+  $("btnBannerClose")?.addEventListener("click", () => {
+    $("stickerDoneBanner")?.classList.add("hidden");
+    toast("Great work today! See you next time! 🌟");
+  });
+  $("btnBannerNext")?.addEventListener("click", () => {
+    $("stickerDoneBanner")?.classList.add("hidden");
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate) {
+      openWarmupGate(last.words, () => {
+        buildSessionSet(true);
+        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+        switchTab("mission");
+        renderAll();
+        toast("🎉 Great memory! New word set unlocked!");
+      });
+    } else {
+      buildSessionSet(true);
+      switchTab("mission");
+      renderAll();
+    }
+  });
   $("btnAllDoneBook")?.addEventListener("click", () => {
     $("allDoneModal").classList.add("hidden");
     switchTab("stickers");
