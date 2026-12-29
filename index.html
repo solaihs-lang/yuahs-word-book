@@ -393,11 +393,7 @@
   }
   @media (min-width: 960px) {
     .split-grid {
-      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.72fr);
-    }
-    .side-panel {
-      position: sticky;
-      top: 12px;
+      grid-template-columns: 1fr;
     }
   }
   .main-col, .side-panel {
@@ -1171,29 +1167,6 @@
         </section>
       </div>
     </main>
-
-    <!-- Right / Split-View Companion Panel -->
-    <aside class="side-panel">
-      <section class="card">
-        <div class="card-title-row" style="margin-bottom:8px;">
-          <h3 class="card-title">Google Meet</h3>
-          <button class="tiny" id="btnToggleMeetEdit" type="button" style="min-height:32px;font-weight:600;color:var(--accent);">Edit Link</button>
-        </div>
-        <div style="background:var(--surface-soft);border:1px solid var(--line);border-radius:11px;padding:8px 10px;margin-bottom:8px;">
-          <div class="tiny">Account (press & hold to copy)</div>
-          <div id="meetEmailDisplay" style="font-family:var(--mono);font-size:13px;font-weight:700;user-select:all;-webkit-user-select:all;word-break:break-all;">Enter email in Edit Link</div>
-        </div>
-        <a class="meet-btn" id="meetOpenLink" href="https://meet.google.com/calling" target="_blank" rel="noopener">
-          🎥 Open Google Meet
-        </a>
-        <div id="meetEditWrap" class="field hidden" style="margin-top:8px;">
-          <input type="text" id="meetEmailInput" placeholder="e.g., name@gmail.com">
-          <input type="url" id="meetUrlInput" placeholder="https://meet.google.com/abc-defg-hij">
-          <button class="btn-secondary" id="btnSaveMeetUrl" type="button" style="min-height:38px;">Save</button>
-        </div>
-        <p class="tiny" style="margin:8px 0 0;">Keep this open beside Google Meet on tablet or desktop split-screen.</p>
-      </section>
-    </aside>
   </div>
 </div>
 
@@ -1890,12 +1863,14 @@
   };
 
   const PronunciationProvider = {
-    hasTTS: typeof window !== "undefined" && "speechSynthesis" in window,
+    hasTTS: true,
     hasSTT: typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
     _voices: [],
     _activeRec: null,
+    _listenTimer: null,
+    _audio: null,
     initVoices() {
-      if (!this.hasTTS) return;
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       try {
         const load = () => {
           const v = window.speechSynthesis.getVoices();
@@ -1907,9 +1882,9 @@
         }
       } catch {}
     },
-    speak(text, rate = 0.92, onStatus) {
-      if (!this.hasTTS) {
-        onStatus?.("error", "Audio playback is unavailable on this device.");
+    _speakSynth(text, rate = 0.92, onStatus) {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        onStatus?.("error", "unsupported");
         return false;
       }
       try {
@@ -1922,30 +1897,22 @@
           u.volume = 1.0;
           const voices = (this._voices && this._voices.length) ? this._voices : synth.getVoices();
           const enVoice =
-            voices.find(v => /en[-_]GB/i.test(v.lang) && v.localService) ||
             voices.find(v => /en[-_]US/i.test(v.lang) && v.localService) ||
-            voices.find(v => /en[-_]GB/i.test(v.lang)) ||
+            voices.find(v => /en[-_]GB/i.test(v.lang) && v.localService) ||
             voices.find(v => /en[-_]US/i.test(v.lang)) ||
+            voices.find(v => /en[-_]GB/i.test(v.lang)) ||
             voices.find(v => /^en/i.test(v.lang));
           if (enVoice) {
             u.voice = enVoice;
             u.lang = enVoice.lang;
           }
-          // Keep reference so iPadOS Safari does not garbage-collect utterance mid-speech
           window.__ywbActiveUtterance = u;
           u.onstart = () => onStatus?.("playing");
-          u.onend = () => {
-            window.__ywbActiveUtterance = null;
-            onStatus?.("ended");
-          };
-          u.onerror = (ev) => {
-            window.__ywbActiveUtterance = null;
-            onStatus?.("error", ev?.error || "playback-failed");
-          };
+          u.onend = () => { window.__ywbActiveUtterance = null; onStatus?.("ended"); };
+          u.onerror = (ev) => { window.__ywbActiveUtterance = null; onStatus?.("error", ev?.error || "playback-failed"); };
           try { if (synth.paused) synth.resume(); } catch {}
           synth.speak(u);
         };
-        // Avoid Safari bug where unconditional cancel() before speak() drops audio
         if (synth.speaking || synth.pending) {
           synth.cancel();
           setTimeout(doSpeak, 70);
@@ -1958,10 +1925,48 @@
         return false;
       }
     },
+    speak(text, rate = 0.92, onStatus) {
+      // ALWAYS release active mic first so iPadOS Safari unmutes playback
+      this.stopListening();
+      try { if (this._audio) { this._audio.pause(); this._audio.currentTime = 0; } } catch {}
+
+      const cleanWord = encodeURIComponent(String(text || "").trim());
+      const mp3Url = `https://dict.youdao.com/dictvoice?audio=${cleanWord}&type=2`;
+      try {
+        const audio = new Audio(mp3Url);
+        audio.setAttribute("playsinline", "true");
+        audio.playsInline = true;
+        audio.preload = "auto";
+        audio.volume = 1.0;
+        this._audio = audio;
+        let fellBack = false;
+        const fallback = () => {
+          if (fellBack) return;
+          fellBack = true;
+          this._speakSynth(text, rate, onStatus);
+        };
+        audio.onplay = () => onStatus?.("playing");
+        audio.onended = () => onStatus?.("ended");
+        audio.onerror = fallback;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(fallback);
+        }
+        return true;
+      } catch {
+        return this._speakSynth(text, rate, onStatus);
+      }
+    },
     stopListening() {
-      if (this._activeRec) {
-        try { this._activeRec.abort(); } catch {}
-        this._activeRec = null;
+      if (this._listenTimer) {
+        clearTimeout(this._listenTimer);
+        this._listenTimer = null;
+      }
+      const old = this._activeRec;
+      this._activeRec = null;
+      if (old) {
+        try { old.onstart = null; old.onresult = null; old.onerror = null; old.onnomatch = null; old.onend = null; } catch {}
+        try { old.stop(); } catch { try { old.abort(); } catch {} }
       }
     },
     /* Future external API hook (e.g. Azure Pronunciation Assessment / Whisper) */
@@ -1969,40 +1974,73 @@
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { onError("unsupported"); return null; }
       this.stopListening();
-      try {
-        const rec = new SR();
-        this._activeRec = rec;
-        let gotResult = false;
-        let gotError = false;
-        rec.lang = "en-US";
-        rec.interimResults = false;
-        rec.maxAlternatives = 5;
-        rec.continuous = false;
-        rec.onstart = () => callbacks.onStart?.();
-        rec.onresult = (e) => {
-          gotResult = true;
-          const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
-          onResult(alts);
-        };
-        rec.onnomatch = () => {
-          gotError = true;
-          onError("no-speech");
-        };
-        rec.onerror = (e) => {
-          gotError = true;
-          onError(e?.error || "error");
-        };
-        rec.onend = () => {
-          if (this._activeRec === rec) this._activeRec = null;
-          callbacks.onEnd?.(gotResult, gotError);
-        };
-        rec.start();
-        return rec;
-      } catch {
-        this._activeRec = null;
-        onError("blocked");
-        return null;
-      }
+      let settled = false;
+      const finish = () => {
+        if (this._listenTimer) { clearTimeout(this._listenTimer); this._listenTimer = null; }
+      };
+      // Start fresh instance after brief pause so iPadOS releases prior mic session
+      setTimeout(() => {
+        try {
+          const rec = new SR();
+          this._activeRec = rec;
+          let gotResult = false;
+          let gotError = false;
+          rec.lang = "en-US";
+          rec.interimResults = false;
+          rec.maxAlternatives = 5;
+          rec.continuous = false;
+          rec.onstart = () => callbacks.onStart?.();
+          rec.onresult = (e) => {
+            if (settled) return;
+            settled = true;
+            gotResult = true;
+            finish();
+            const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
+            this.stopListening();
+            onResult(alts);
+          };
+          rec.onnomatch = () => {
+            if (settled) return;
+            settled = true;
+            gotError = true;
+            finish();
+            this.stopListening();
+            onError("no-speech");
+          };
+          rec.onerror = (e) => {
+            if (settled) return;
+            settled = true;
+            gotError = true;
+            finish();
+            this.stopListening();
+            onError(e?.error || "error");
+          };
+          rec.onend = () => {
+            finish();
+            if (this._activeRec === rec) this._activeRec = null;
+            if (!settled) {
+              settled = true;
+              callbacks.onEnd?.(gotResult, gotError);
+            }
+          };
+          // Safety auto-stop after 8s so iPad Safari never stays stuck on "Listening now..."
+          this._listenTimer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              this.stopListening();
+              onError("no-speech");
+            }
+          }, 8000);
+          rec.start();
+        } catch {
+          finish();
+          this._activeRec = null;
+          if (!settled) {
+            settled = true;
+            onError("blocked");
+          }
+        }
+      }, 180);
     },
     scoreWord(targetWord, transcripts) {
       const clean = s => String(s || "").toLowerCase().replace(/[^a-z\s]/g, "").trim();
@@ -2190,8 +2228,6 @@
       reward50: StorageAdapter.get("y6_cfg_r50", "Halfway (250 words)! Book, game, or weekend outing"),
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
       pin: String(StorageAdapter.get("y6_cfg_pin", "1234")),
-      meetUrl: StorageAdapter.get("y6_cfg_meet_url", "https://meet.google.com/calling"),
-      meetEmail: StorageAdapter.get("y6_cfg_meet_email", ""),
       memo: StorageAdapter.get("y6_cfg_memo", "")
     };
   }
@@ -2450,11 +2486,7 @@
     $("streakLabel").textContent = `${wordsMastered}/500 words · ${st.count || 0}-day streak`;
     renderStudyDates();
 
-    $("meetOpenLink").href = cfg.meetUrl || "https://meet.google.com/calling";
     if ($("vocabTabBtn")) $("vocabTabBtn").textContent = `📚 Word Bank (${W.length})`;
-    $("meetEmailDisplay").textContent = cfg.meetEmail || "Tap Edit Link to set";
-    if (document.activeElement !== $("meetEmailInput")) $("meetEmailInput").value = cfg.meetEmail || "Tap Edit Link to set";
-    if (document.activeElement !== $("meetUrlInput")) $("meetUrlInput").value = cfg.meetUrl || "https://meet.google.com/calling";
   }
 
   function renderTodayStrip() {
@@ -2501,14 +2533,12 @@
           </div>
 
           <div class="tts-row">
-            <button class="btn-primary" id="btnTtsNormal" type="button">${ui.ttsPlaying ? "🔊 Playing..." : "🔊 Listen"}</button>
             ${PronunciationProvider.hasSTT
               ? (ui.sttListening
                   ? `<button class="btn-peach" id="btnMicStop" type="button">⏹ Stop Listening</button>`
                   : `<button class="btn-mint" id="btnMicCheck" type="button">🎤 Speak & Check</button>`)
               : ""}
           </div>
-          ${!PronunciationProvider.hasTTS ? `<div class="tiny" style="color:var(--peach);">Audio playback is unavailable on this device. Read aloud using the stress guide below.</div>` : ""}
           ${ui.ttsStatusMsg ? `<div class="tiny" style="color:#b45309;font-weight:600;">${esc(ui.ttsStatusMsg)}</div>` : ""}
           ${!PronunciationProvider.hasSTT ? `<div class="tiny">Live microphone recording is disabled in-app. Use the checklist below to practise aloud.</div>` : ""}
 
@@ -2667,7 +2697,7 @@
             <span class="stress-pill">${esc(item.stress)}</span>
           </div>
         </div>
-        <button class="btn-icon" id="btnQuickSpeak" type="button" aria-label="Listen">🔊</button>
+        <button class="btn-primary" id="btnQuickSpeak" type="button" style="min-height:44px;padding:0 16px;white-space:nowrap;flex-shrink:0;" aria-label="Listen">${ui.ttsPlaying ? "🔊 Playing..." : "🔊 Listen"}</button>
       </div>
 
       <div class="def-box">
@@ -3248,20 +3278,6 @@
   });
 
   // Meet Link
-  $("btnToggleMeetEdit").addEventListener("click", () => {
-    $("meetEditWrap").classList.toggle("hidden");
-  });
-  $("btnSaveMeetUrl").addEventListener("click", () => {
-    const email = $("meetEmailInput").value.trim() || "";
-    const url = $("meetUrlInput").value.trim() || "https://meet.google.com/calling";
-    StorageAdapter.set("y6_cfg_meet_email", email);
-    StorageAdapter.set("y6_cfg_meet_url", url);
-    $("meetEmailDisplay").textContent = email;
-    $("meetOpenLink").href = url;
-    $("meetEditWrap").classList.add("hidden");
-    toast("Google Meet details saved.");
-  });
-
   // Modals
   const openModal = id => { $(id).classList.add("open"); $(id).setAttribute("aria-hidden", "false"); };
   const closeModal = id => { $(id).classList.remove("open"); $(id).setAttribute("aria-hidden", "true"); };
