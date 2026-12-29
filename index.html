@@ -2389,7 +2389,9 @@
   const PRETTY_STICKERS = [
     "🦄","🌸","🦋","✨","🌟","🍓","🎀","🌈",
     "🐱","🐻","🐰","🧁","🍒","🍀","🪐","💎",
-    "🎶","🎨","🧸","🌻","🦊","🐬","🍰","🪄"
+    "🎶","🎨","🧸","🌻","🦊","🐬","🍰","🪄",
+    "🐼","🐸","🐧","🦉","🐝","🐞","🌷","🌺",
+    "🍉","🍑","🍩","🍪","🎈","👑","🚀","⭐"
   ];
   function getStickerEmoji(w) {
     if (!w) return "⭐";
@@ -2912,27 +2914,50 @@
         </div>`;
     } else {
       const earnedNow = getAllEarned().length;
-      const nextGoal = [50, 100, 250, 500].find(g => earnedNow < g) || 500;
-      const remain = Math.max(0, nextGoal - earnedNow);
-      const todayAllDone = ui.sessionIds.length > 0 && ui.sessionIds.every(id => getProg(id).done);
-      stepBody = `
-        <div class="celebrate-box">
-          <div class="big-sticker" id="celebrateEmoji">${esc(getStickerEmoji(item))}</div>
-          <div style="font-size:20px;font-weight:700;">Sticker earned for “${esc(item.word)}”!</div>
-          <div class="muted">Slot #${earnedNow} unlocked automatically · <strong>${remain}</strong> left to reach ${nextGoal}.</div>
-          <div style="width:100%;max-width:340px;margin-top:4px;">
-            <div class="tiny" style="font-weight:700;">Pick your sticker style:</div>
-            <div class="sticker-skin-grid" id="step4SkinGrid">
-              ${Array.from(new Set([item.sticker, ...PRETTY_STICKERS])).slice(0, 16).map(ch => `
-                <button class="sticker-skin-btn ${getStickerEmoji(item) === ch ? "active" : ""}" data-s4-skin="${esc(ch)}" type="button">${esc(ch)}</button>`).join("")}
+      const totalCount = ui.sessionIds.length || 5;
+      const doneCount = ui.sessionIds.filter(id => getProg(id).done).length;
+      const leftCount = Math.max(0, totalCount - doneCount);
+      const todayAllDone = totalCount > 0 && doneCount === totalCount;
+      const todayKey = todayStr();
+      const dayList = getCompletedDays();
+      const dayTotal = dayList.length || (todayAllDone ? 1 : 0);
+      const nextGoal = [10, 25, 50, 100].find(g => dayTotal < g) || 100;
+      const remain = Math.max(0, nextGoal - dayTotal);
+      const selectedDaySkin = ui.pendingDaySkin || getDayEmoji(todayKey);
+
+      if (todayAllDone) {
+        stepBody = `
+          <div class="celebrate-box">
+            <div class="big-sticker" id="celebrateEmoji">${esc(selectedDaySkin)}</div>
+            <div style="font-size:20px;font-weight:800;">🎉 Today’s Activity Complete! (${doneCount}/${totalCount})</div>
+            <div class="muted">Day Sticker #${dayTotal} unlocked · <strong>${remain}</strong> more to reach ${nextGoal} stickers.</div>
+            <div style="width:100%;max-width:420px;margin-top:4px;">
+              <div class="tiny" style="font-weight:700;margin-bottom:6px;">Choose 1 of 40 stickers for today:</div>
+              <div class="sticker-skin-grid" id="step4SkinGrid" style="grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;">
+                ${PRETTY_STICKERS.map(ch => `
+                  <button class="sticker-skin-btn ${selectedDaySkin === ch ? "active" : ""}" data-s4-skin="${esc(ch)}" type="button">${esc(ch)}</button>`).join("")}
+              </div>
             </div>
-          </div>
-          ${todayAllDone ? `<div class="badge b-writing" style="padding:6px 12px;font-size:12.5px;">🎊 Today's set complete! A notification will be sent.</div>` : ""}
-          <div class="row-between" style="margin-top:6px;gap:8px;justify-content:center;">
-            <button class="btn-secondary" id="btnGoStickers" type="button">Place on Board</button>
-            <button class="btn-primary" id="btnNextWord" type="button">Next Word →</button>
-          </div>
-        </div>`;
+            <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:46px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Sticker Book</button>
+              <button class="btn-secondary" id="btnGoStickers" type="button">Open Sticker Book</button>
+            </div>
+          </div>`;
+      } else {
+        stepBody = `
+          <div class="celebrate-box">
+            <div class="big-sticker">✅</div>
+            <div style="font-size:20px;font-weight:800;">Word Done: “${esc(item.word)}”</div>
+            <div class="muted"><strong>${doneCount}/${totalCount}</strong> words finished today · Finish <strong>${leftCount} more</strong> to unlock today’s 1 Sticker!</div>
+            <div style="width:100%;max-width:340px;height:10px;border-radius:999px;background:#e5e7eb;overflow:hidden;margin:6px auto;">
+              <div style="height:100%;width:${Math.round((doneCount / totalCount) * 100)}%;background:linear-gradient(90deg,#7c6cf0,#10b981);"></div>
+            </div>
+            <div class="row-between" style="margin-top:8px;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnNextWord" type="button">Next Word (${leftCount} left) →</button>
+              <button class="btn-secondary" id="btnGoStickers" type="button">View Sticker Book</button>
+            </div>
+          </div>`;
+      }
     }
 
     const accentDiff = getAccentDiff(item.word);
@@ -3332,12 +3357,21 @@
 
     if (ui.step === 4) {
       document.querySelectorAll("[data-s4-skin]").forEach(b => b.addEventListener("click", () => {
-        StorageAdapter.set("y6_sticker_skin_" + item.id, b.dataset.s4Skin);
+        ui.pendingDaySkin = b.dataset.s4Skin;
         renderMissionCard();
-        renderTodayStrip();
       }));
+      $("btnConfirmDaySticker")?.addEventListener("click", () => {
+        const d = todayStr();
+        const skin = ui.pendingDaySkin || getDayEmoji(d);
+        addCompletedDay(d);
+        StorageAdapter.set("y6_day_skin_" + d, skin);
+        ui.pickedStickerId = d;
+        toast(`${skin} Added to your Sticker Book for ${d}!`);
+        renderAll();
+        switchTab("stickers");
+      });
       $("btnGoStickers")?.addEventListener("click", () => {
-        ui.pickedStickerId = item.id;
+        ui.pickedStickerId = todayStr();
         switchTab("stickers");
       });
       $("btnNextWord")?.addEventListener("click", () => {
