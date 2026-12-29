@@ -1055,10 +1055,10 @@
   <!-- Header -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">6K</div>
+      <div class="brand-mark">GIS</div>
       <div class="brand-text">
-        <h1>Yuah's Word Book</h1>
-        <p>Year 6 · Vocabulary · Academic Writing · Critical Thinking</p>
+        <h1 id="appTitle" contenteditable="true" spellcheck="false" title="Tap to edit title" style="outline:none;border-radius:6px;padding:0 3px;cursor:text;">Yuah's Word Book</h1>
+        <p id="appSubtitle" contenteditable="true" spellcheck="false" title="Tap to edit subtitle" style="outline:none;border-radius:6px;padding:0 3px;cursor:text;">Year 6 · Vocabulary · Academic Writing · Critical Thinking</p>
       </div>
     </div>
     <div class="top-actions">
@@ -2421,7 +2421,7 @@
       mode: rawMode === "advance" ? "advance" : "term",
       dailyCount: Number(StorageAdapter.get("y6_cfg_daily", 5)),
       advCount: Number(StorageAdapter.get("y6_cfg_adv", 1)),
-      reward10: StorageAdapter.get("y6_cfg_r10", "First 5-day streak! Pick a small treat"),
+      reward10: StorageAdapter.get("y6_cfg_r10", "First 10-day streak! Pick a small treat"),
       reward25: StorageAdapter.get("y6_cfg_r25", "25 days done! Movie night or favorite meal"),
       reward50: StorageAdapter.get("y6_cfg_r50", "Halfway (250 words)! Book, game, or weekend outing"),
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
@@ -4050,17 +4050,36 @@
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith("y6_prog_") || k.startsWith("y6_session_") || k === "y6_board_slots" || k === "y6_streak" || k === "y6_study_dates" || k === "y6_last_test_milestone" || k === "y6_daily_done")) {
+      if (k && (
+        k.startsWith("y6_prog_") ||
+        k.startsWith("y6_session_") ||
+        k.startsWith("y6_day_skin_") ||
+        k.startsWith("y6_sticker_skin_") ||
+        k.startsWith("y6_history_") ||
+        k === "y6_completed_days" ||
+        k === "y6_last_completed_session" ||
+        k === "y6_board_slots" ||
+        k === "y6_streak" ||
+        k === "y6_study_dates" ||
+        k === "y6_last_test_milestone" ||
+        k === "y6_daily_done"
+      )) {
         keys.push(k);
       }
     }
     keys.forEach(k => StorageAdapter.remove(k));
+    ui.pendingDaySkin = null;
+    ui.calEditingSticker = false;
+    ui.calSelectedDate = todayStr();
+    ui.pickedStickerId = null;
+    ui.step = 1;
+    ui.shadowLocal = [false];
+    $("calendarDoneBanner")?.classList.add("hidden");
     buildSessionSet(true);
-    ui.step = 1; ui.pickedStickerId = null;
     $("resetConfirmBox").classList.add("hidden");
     renderAll();
     closeModal("parentModal");
-    toast("All progress and stickers reset.");
+    toast("All progress, calendar stickers, and history reset to 0!");
   });
 
   /* ---------- All-Done Celebration + Warm-Up Review Gate ---------- */
@@ -4197,6 +4216,30 @@
     $("warmupGateModal").classList.remove("open");
     $("warmupGateModal").classList.add("hidden");
   });
+
+  // Editable app title & subtitle (saved automatically to localStorage)
+  (() => {
+    const tEl = $("appTitle");
+    const sEl = $("appSubtitle");
+    const savedTitle = StorageAdapter.get("y6_app_title", "");
+    const savedSub = StorageAdapter.get("y6_app_subtitle", "");
+    if (tEl && savedTitle) { tEl.textContent = savedTitle; document.title = savedTitle; }
+    if (sEl && savedSub) sEl.textContent = savedSub;
+    const bindEdit = (el, key, isTitle) => {
+      if (!el) return;
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
+      el.addEventListener("blur", () => {
+        const val = (el.textContent || "").trim();
+        const fallback = isTitle ? "Yuah's Word Book" : "Year 6 · Vocabulary · Academic Writing · Critical Thinking";
+        const finalVal = val || fallback;
+        el.textContent = finalVal;
+        StorageAdapter.set(key, finalVal);
+        if (isTitle) document.title = finalVal;
+      });
+    };
+    bindEdit(tEl, "y6_app_title", true);
+    bindEdit(sEl, "y6_app_subtitle", false);
+  })();
 
   // Boot straight onto the Calendar Home screen
   buildSessionSet(false);
