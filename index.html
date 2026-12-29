@@ -2699,9 +2699,9 @@
         const left = Math.max(0, m - earned);
         const rText = String(rewardMap[m] || `${m}-sticker reward`).split("!")[0];
         return `<div style="text-align:left;padding:8px 10px;border-radius:12px;border:1.5px solid ${done ? "#10b981" : (active ? "var(--accent)" : "var(--line)")};background:${done ? "#ecfdf5" : (active ? "var(--accent-soft)" : "var(--surface-soft)")};color:${done ? "#065f46" : (active ? "var(--accent)" : "var(--ink-2)")};display:grid;gap:2px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:800;">
             <span>${iconMap[m]} ${m}</span>
-            <span style="font-size:10.5px;">${done ? "✓ Done" : `${left} left`}</span>
+            ${done ? `<span style="font-size:11px;">✓</span>` : ""}
           </div>
           <div style="font-size:10.5px;line-height:1.25;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(rText)}</div>
         </div>`;
