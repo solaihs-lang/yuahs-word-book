@@ -2416,6 +2416,7 @@
     dictationText: "",
     recActive: false,
     recAudioUrl: "",
+    recMeta: "",
     recError: "",
     recSeconds: 0,
     ttsPlaying: false,
@@ -2668,6 +2669,7 @@
             </div>
             ${ui.recActive ? `<div style="font-size:12.5px;color:#991b1b;font-weight:700;">🔴 Recording... Say “${esc(item.word)}” clearly, then tap Stop!</div>` : ""}
             ${(!ui.recActive && ui.recAudioUrl) ? `<audio id="myVoicePlayer" controls playsinline src="${ui.recAudioUrl}" style="width:100%;height:40px;"></audio>` : ""}
+            ${(!ui.recActive && ui.recMeta) ? `<div style="font-size:11px;color:#6b7280;font-weight:600;">${esc(ui.recMeta)}</div>` : ""}
             ${ui.recError ? `<div style="font-size:12px;color:#b45309;font-weight:600;">${esc(ui.recError)}</div>` : ""}
           </div>
 
@@ -2886,12 +2888,13 @@
   let _recChunks = [];
   let _recTick = null;
 
-  function stopVoiceRecorder(discard = false) {
+  function stopVoiceRecorder(releaseStream = false) {
     if (_recTick) { clearInterval(_recTick); _recTick = null; }
     if (_mediaRecorder && _mediaRecorder.state !== "inactive") {
       try { if (typeof _mediaRecorder.requestData === "function") _mediaRecorder.requestData(); } catch {}
       try { _mediaRecorder.stop(); } catch {}
-    } else if (discard && _mediaStream) {
+    }
+    if (releaseStream && _mediaStream) {
       try { _mediaStream.getTracks().forEach(t => t.stop()); } catch {}
       _mediaStream = null;
     }
@@ -2904,6 +2907,7 @@
       try { URL.revokeObjectURL(ui.recAudioUrl); } catch {}
       ui.recAudioUrl = "";
     }
+    ui.recMeta = "";
     ui.recError = "";
     ui.recSeconds = 0;
   }
@@ -2914,18 +2918,22 @@
       renderMissionCard();
       return;
     }
-    // Stop any playing MP3/audio first and explicitly allow capture in iPadOS Safari AudioSession!
+    // Pause any playing MP3 or previous replay first
     try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
-    try {
-      if (navigator.audioSession) {
-        navigator.audioSession.type = "play-and-record";
-      }
-    } catch {}
+    try { const pv = $("myVoicePlayer"); if (pv) { pv.pause(); pv.currentTime = 0; } } catch {}
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
     ui.recError = "";
+    ui.recMeta = "";
     ui.recSeconds = 0;
+    const startedAt = Date.now();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      _mediaStream = stream;
+      // Reuse live mic stream on retries while staying on the same word (avoids iPadOS Safari 2nd getUserMedia bug!)
+      let stream = _mediaStream;
+      const alive = stream && stream.getAudioTracks && stream.getAudioTracks().some(t => t.readyState === "live");
+      if (!alive) {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        _mediaStream = stream;
+      }
       _recChunks = [];
       let opts = {};
       if (typeof MediaRecorder.isTypeSupported === "function") {
@@ -2946,22 +2954,21 @@
       };
       mr.onstop = () => {
         if (_recTick) { clearInterval(_recTick); _recTick = null; }
-        try { stream.getTracks().forEach(t => t.stop()); } catch {}
-        _mediaStream = null;
         _mediaRecorder = null;
         ui.recActive = false;
+        const durSec = ((Date.now() - startedAt) / 1000).toFixed(1);
         if (_recChunks.length) {
           if (ui.recAudioUrl) { try { URL.revokeObjectURL(ui.recAudioUrl); } catch {} }
           const mime = mr.mimeType || opts.mimeType || "audio/mp4";
           const blob = new Blob(_recChunks, { type: mime });
           ui.recAudioUrl = URL.createObjectURL(blob);
+          ui.recMeta = `Saved: ${durSec}s · ${Math.max(1, Math.round(blob.size / 1024))} KB (${mime.split(";")[0]})`;
         } else {
-          ui.recError = "No audio data captured. Please try speaking closer and tap Stop after 1–2 seconds.";
+          ui.recError = `No audio data captured after ${durSec}s. Tap Record Again and speak closer.`;
         }
         renderMissionCard();
       };
       try {
-        // Flush audio chunks every 250ms when supported by this Safari version
         mr.start(250);
       } catch {
         mr.start();
@@ -2971,7 +2978,7 @@
         ui.recSeconds += 1;
         const btn = $("btnRecStop");
         if (btn) btn.textContent = `⏹ Stop (${ui.recSeconds}s)`;
-        if (ui.recSeconds >= 15) stopVoiceRecorder();
+        if (ui.recSeconds >= 15) stopVoiceRecorder(false);
       }, 1000);
       renderMissionCard();
     } catch (err) {
