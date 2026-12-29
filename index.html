@@ -2630,6 +2630,25 @@
     return US_UK_IPA[String(word || "").trim().toLowerCase()] || null;
   }
 
+  const POS_FULL = {
+    "noun": "noun",
+    "verb": "verb",
+    "adj": "adjective",
+    "adverb": "adverb",
+    "phrase": "phrase",
+    "noun phrase": "noun phrase",
+    "noun/verb": "noun / verb",
+    "verb/noun": "verb / noun",
+    "noun/adj": "noun / adjective",
+    "adj/noun": "adjective / noun",
+    "adj/verb": "adjective / verb",
+    "verb/adj": "verb / adjective"
+  };
+  function formatPos(pos) {
+    const k = String(pos || "").trim().toLowerCase();
+    return POS_FULL[k] || pos || "";
+  }
+
   function renderMissionCard() {
     const item = WORD_MAP[ui.activeWordId] || W[0];
     const u = UNIT_MAP[item.unit];
@@ -2796,17 +2815,18 @@
     }
 
     const accentDiff = getAccentDiff(item.word);
+    const fullPos = formatPos(item.pos);
     $("missionCard").innerHTML = `
       <div class="mission-header" style="align-items:flex-start;gap:10px;flex-wrap:wrap;">
         <div style="flex:1;min-width:170px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="badge ${u.cls}">${u.emoji} ${esc(u.label)}</span>
+            ${fullPos ? `<span class="badge" style="background:#eef2ff;color:#3730a3;border:1px solid rgba(55,48,163,.16);">${esc(fullPos)}</span>` : ""}
             ${p.stickerEarned ? `<span class="badge b-writing">✓ Earned</span>` : ""}
             ${accentDiff ? `<span class="badge" style="background:#fef3c7;color:#92400e;">US ≠ UK</span>` : ""}
           </div>
           <div class="hero-word">${esc(item.word)}</div>
           <div class="phonetic-line">
-            <span>${esc(item.pos)}</span>
             ${accentDiff
               ? `<span>🇺🇸 ${esc(accentDiff.us)}</span><span>🇬🇧 ${esc(accentDiff.uk)}</span>`
               : `<span>${esc(item.ipa)}</span>`}
