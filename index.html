@@ -1073,14 +1073,14 @@
     <button class="gauge-card" id="btnGaugeOpen" type="button" style="width:100%;text-align:left;padding:12px 14px;">
       <div class="gauge-top">
         <div class="gauge-count" id="gaugeCount">0 <span>/ 100</span></div>
-        <div class="gauge-remain" id="gaugeRemain">10 days left to next reward</div>
+        <div class="gauge-remain" id="gaugeRemain">5 days left to next reward</div>
       </div>
       <div class="progress-track">
         <div class="progress-fill" id="gaugeFill" style="width: 0%;"></div>
       </div>
       <div id="milestonePips" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;"></div>
       <div class="gauge-sub" style="margin-top:8px;">
-        <span id="gaugeNextTitle">10-sticker reward</span>
+        <span id="gaugeNextTitle">5-sticker reward</span>
         <span id="streakLabel">0-day streak</span>
       </div>
     </button>
@@ -1245,7 +1245,7 @@
     <!-- Settings Body -->
     <div id="parentBody" class="hidden" style="display:grid;gap:12px;">
       <div class="field">
-        <label for="setReward10">10 Stickers Reward (10 days · 50 words)</label>
+        <label for="setReward10">5 Stickers Reward (10 days · 50 words)</label>
         <input type="text" id="setReward10">
       </div>
       <div class="field">
@@ -2421,7 +2421,7 @@
       mode: rawMode === "advance" ? "advance" : "term",
       dailyCount: Number(StorageAdapter.get("y6_cfg_daily", 5)),
       advCount: Number(StorageAdapter.get("y6_cfg_adv", 1)),
-      reward10: StorageAdapter.get("y6_cfg_r10", "First 10-day streak! Pick a small treat"),
+      reward10: StorageAdapter.get("y6_cfg_r10", "First 5-day streak! Pick a small treat"),
       reward25: StorageAdapter.get("y6_cfg_r25", "25 days done! Movie night or favorite meal"),
       reward50: StorageAdapter.get("y6_cfg_r50", "Halfway (250 words)! Book, game, or weekend outing"),
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
@@ -2681,7 +2681,7 @@
     const completedDays = getCompletedDays();
     const earned = completedDays.length;
     const wordsMastered = getAllEarned().length;
-    const MILESTONES = [10, 25, 50, 100];
+    const MILESTONES = [5, 25, 50, 100];
     const target = MILESTONES.find(g => earned < g) || 100;
     const remain = Math.max(0, target - earned);
     const pct = Math.min(100, (earned / target) * 100);
@@ -2691,8 +2691,8 @@
     $("gaugeRemain").textContent = remain === 0 ? "🎉 100-day (500 words) complete!" : `${remain} day(s) to next reward`;
     $("gaugeFill").style.width = `${pct}%`;
     if ($("milestonePips")) {
-      const rewardMap = { 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
-      const iconMap = { 10: "🎁", 25: "🎉", 50: "🏆", 100: "👑" };
+      const rewardMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+      const iconMap = { 5: "🎁", 25: "🎉", 50: "🏆", 100: "👑" };
       $("milestonePips").innerHTML = MILESTONES.map(m => {
         const done = earned >= m;
         const active = !done && m === target;
@@ -2707,7 +2707,7 @@
         </div>`;
       }).join("");
     }
-    const rewardLabelMap = { 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+    const rewardLabelMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
     $("gaugeNextTitle").textContent = `${target}-sticker reward: ${rewardLabelMap[target]}`;
     $("streakLabel").textContent = `${wordsMastered}/500 words · ${st.count || 0}-day streak`;
     renderStudyDates();
@@ -2997,7 +2997,7 @@
       const todayKey = todayStr();
       const dayList = getCompletedDays();
       const dayTotal = dayList.length || (todayAllDone ? 1 : 0);
-      const nextGoal = [10, 25, 50, 100].find(g => dayTotal < g) || 100;
+      const nextGoal = [5, 25, 50, 100].find(g => dayTotal < g) || 100;
       const remain = Math.max(0, nextGoal - dayTotal);
       const selectedDaySkin = ui.pendingDaySkin || getDayEmoji(todayKey);
 
@@ -3406,7 +3406,7 @@
             finishedAt: new Date().toISOString()
           });
         }
-        if (newDaySticker && [10, 25, 50, 100].includes(dayTotal)) {
+        if (newDaySticker && [5, 25, 50, 100].includes(dayTotal)) {
           toast(`🎉 Milestone reached! ${dayTotal}-sticker reward unlocked!`);
         } else if (todayAllDone) {
           const studyCnt = dayTotal;
@@ -3501,9 +3501,9 @@
     const cfg = getCfg();
     const completedDays = getCompletedDays();
     const earned = completedDays.length;
-    const MILESTONES = [10, 25, 50, 100];
+    const MILESTONES = [5, 25, 50, 100];
     const target = MILESTONES.find(g => earned < g) || 100;
-    const rewardMap = { 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+    const rewardMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
 
     if ($("stickerBoardTitle")) $("stickerBoardTitle").textContent = `100-Day Sticker Board (1–100)`;
     if ($("stickerBoardSub")) $("stickerBoardSub").textContent = `1 completed daily set (5 words) = 1 sticker. Tap any earned day to pick a cute design!`;
@@ -4016,7 +4016,7 @@
   });
 
   $("btnSaveParent").addEventListener("click", () => {
-    StorageAdapter.set("y6_cfg_r10", $("setReward10").value.trim() || "10-sticker reward");
+    StorageAdapter.set("y6_cfg_r10", $("setReward10").value.trim() || "5-sticker reward");
     StorageAdapter.set("y6_cfg_r25", $("setReward25").value.trim() || "25-sticker reward");
     StorageAdapter.set("y6_cfg_r50", $("setReward50").value.trim() || "50-sticker reward");
     StorageAdapter.set("y6_cfg_r100", $("setReward100").value.trim() || "100-sticker grand reward");
