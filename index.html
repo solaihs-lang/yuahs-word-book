@@ -2904,21 +2904,76 @@
     }, 3500);
   }
 
-  let _mediaRecorder = null;
+  let _wavCtx = null;
+  let _wavSource = null;
+  let _wavProc = null;
+  let _wavBuffers = [];
+  let _wavSampleRate = 44100;
+  let _wavStartedAt = 0;
   let _mediaStream = null;
   let _recTick = null;
 
+  function encodeWavBlob(floatBuffers, sampleRate) {
+    let totalLen = 0;
+    for (let i = 0; i < floatBuffers.length; i++) totalLen += floatBuffers[i].length;
+    const pcm = new Float32Array(totalLen);
+    let offset = 0;
+    for (let i = 0; i < floatBuffers.length; i++) {
+      pcm.set(floatBuffers[i], offset);
+      offset += floatBuffers[i].length;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const view = new DataView(buf);
+    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+    writeStr(0, "RIFF");
+    view.setUint32(4, 36 + pcm.length * 2, true);
+    writeStr(8, "WAVE");
+    writeStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // Mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, "data");
+    view.setUint32(40, pcm.length * 2, true);
+    let pos = 44;
+    for (let i = 0; i < pcm.length; i++, pos += 2) {
+      const s = Math.max(-1, Math.min(1, pcm[i]));
+      view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return new Blob([buf], { type: "audio/wav" });
+  }
+
   function stopVoiceRecorder(releaseStream = false) {
     if (_recTick) { clearInterval(_recTick); _recTick = null; }
-    if (_mediaRecorder && _mediaRecorder.state !== "inactive") {
-      try { if (typeof _mediaRecorder.requestData === "function") _mediaRecorder.requestData(); } catch {}
-      try { _mediaRecorder.stop(); } catch {}
+    const wasActive = ui.recActive;
+    ui.recActive = false;
+    try { if (_wavProc) { _wavProc.onaudioprocess = null; _wavProc.disconnect(); } } catch {}
+    try { if (_wavSource) { _wavSource.disconnect(); } } catch {}
+    _wavProc = null;
+    _wavSource = null;
+
+    if (wasActive && _wavBuffers.length) {
+      const durSec = ((Date.now() - _wavStartedAt) / 1000).toFixed(1);
+      const blob = encodeWavBlob(_wavBuffers, _wavSampleRate);
+      _wavBuffers = [];
+      if (ui.recAudioUrl) { try { URL.revokeObjectURL(ui.recAudioUrl); } catch {} }
+      ui.recSeq += 1;
+      ui.recAudioUrl = URL.createObjectURL(blob);
+      ui.recMeta = `Take #${ui.recSeq} · ${durSec}s · ${Math.max(1, Math.round(blob.size / 1024))} KB (WAV)`;
+    } else if (wasActive) {
+      const durSec = ((Date.now() - _wavStartedAt) / 1000).toFixed(1);
+      ui.recError = `No audio samples captured after ${durSec}s. Please try again.`;
     }
+    _wavBuffers = [];
+
     if (releaseStream && _mediaStream) {
       try { _mediaStream.getTracks().forEach(t => t.stop()); } catch {}
       _mediaStream = null;
     }
-    ui.recActive = false;
+    if (!releaseStream) renderMissionCard();
   }
 
   function clearVoiceRecording() {
@@ -2933,12 +2988,13 @@
   }
 
   async function startVoiceRecorder() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) {
       ui.recError = "Voice recording is not available in this browser view. Open the Safari web link to record and replay!";
       renderMissionCard();
       return;
     }
-    // Pause any playing MP3 or previous replay and IMMEDIATELY discard old recording so #1 can never replay on #2!
+    // Pause any playing MP3 or previous replay and discard old take immediately
     try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
     try { const pv = document.querySelector(".my-voice-player"); if (pv) { pv.pause(); pv.currentTime = 0; } } catch {}
     if (ui.recAudioUrl) {
@@ -2949,55 +3005,36 @@
     ui.recError = "";
     ui.recSeconds = 0;
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
-    const startedAt = Date.now();
+
     try {
-      // Reuse live mic stream on retries while staying on the same word (avoids iPadOS Safari 2nd getUserMedia bug!)
+      // Reuse live AudioContext + MediaStream across takes (100% immune to iPadOS MediaRecorder bugs!)
       let stream = _mediaStream;
       const alive = stream && stream.getAudioTracks && stream.getAudioTracks().some(t => t.readyState === "live");
       if (!alive) {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         _mediaStream = stream;
       }
-      // Fresh local buffer per MediaRecorder instance (prevents stale chunks leaking between takes!)
-      const chunks = [];
-      let opts = {};
-      if (typeof MediaRecorder.isTypeSupported === "function") {
-        if (MediaRecorder.isTypeSupported("audio/mp4")) opts = { mimeType: "audio/mp4" };
-        else if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) opts = { mimeType: "audio/webm;codecs=opus" };
-        else if (MediaRecorder.isTypeSupported("audio/webm")) opts = { mimeType: "audio/webm" };
+      if (!_wavCtx || _wavCtx.state === "closed") {
+        _wavCtx = new AC();
       }
-      let mr;
-      try {
-        mr = opts.mimeType ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
-      } catch {
-        mr = new MediaRecorder(stream);
-        opts = {};
+      if (_wavCtx.state === "suspended") {
+        await _wavCtx.resume();
       }
-      _mediaRecorder = mr;
-      mr.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
+      _wavSampleRate = _wavCtx.sampleRate || 44100;
+      _wavBuffers = [];
+      _wavStartedAt = Date.now();
+
+      _wavSource = _wavCtx.createMediaStreamSource(stream);
+      _wavProc = _wavCtx.createScriptProcessor(4096, 1, 1);
+      _wavProc.onaudioprocess = (e) => {
+        if (!ui.recActive) return;
+        const ch = e.inputBuffer.getChannelData(0);
+        // Copy frame so WebKit never reuses/overwrites the underlying buffer!
+        _wavBuffers.push(new Float32Array(ch));
       };
-      mr.onstop = () => {
-        if (_recTick) { clearInterval(_recTick); _recTick = null; }
-        _mediaRecorder = null;
-        ui.recActive = false;
-        const durSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-        if (chunks.length) {
-          const mime = mr.mimeType || opts.mimeType || "audio/mp4";
-          const blob = new Blob(chunks, { type: mime });
-          ui.recSeq += 1; // Force brand-new <audio> element on iPadOS Safari
-          ui.recAudioUrl = URL.createObjectURL(blob);
-          ui.recMeta = `Take #${ui.recSeq} · ${durSec}s · ${Math.max(1, Math.round(blob.size / 1024))} KB (${mime.split(";")[0]})`;
-        } else {
-          ui.recError = `No audio data captured after ${durSec}s. Tap Record Again and speak closer.`;
-        }
-        renderMissionCard();
-      };
-      try {
-        mr.start(250);
-      } catch {
-        mr.start();
-      }
+      _wavSource.connect(_wavProc);
+      _wavProc.connect(_wavCtx.destination);
+
       ui.recActive = true;
       _recTick = setInterval(() => {
         ui.recSeconds += 1;
@@ -3008,7 +3045,6 @@
       renderMissionCard();
     } catch (err) {
       try { if (_mediaStream) { _mediaStream.getTracks().forEach(t => t.stop()); _mediaStream = null; } } catch {}
-      _mediaRecorder = null;
       ui.recActive = false;
       const detail = err ? `${err.name || "Error"}: ${err.message || ""}` : "unknown";
       ui.recError = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"))
