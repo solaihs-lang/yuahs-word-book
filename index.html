@@ -1109,6 +1109,7 @@
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-mint" id="btnCalBannerWa" type="button" style="min-height:42px;padding:0 14px;font-weight:800;">💬 Tell Daddy/Mommy!</button>
               <button class="btn-primary" id="btnCalBannerNext" type="button" style="min-height:42px;padding:0 14px;font-weight:800;">Start Next Session →</button>
               <button class="btn-secondary" id="btnCalBannerClose" type="button" style="min-height:42px;padding:0 14px;font-weight:700;">Close for Today</button>
             </div>
@@ -1259,6 +1260,16 @@
       <div class="field">
         <label for="setReward100">100 Stickers Grand Reward (100 days · 500 words)</label>
         <input type="text" id="setReward100">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="field">
+          <label for="setWaDad">Daddy WhatsApp (digits, e.g. 821012345678)</label>
+          <input type="tel" id="setWaDad" placeholder="Optional">
+        </div>
+        <div class="field">
+          <label for="setWaMom">Mommy WhatsApp (digits, e.g. 821012345678)</label>
+          <input type="tel" id="setWaMom" placeholder="Optional">
+        </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="field">
@@ -2425,6 +2436,8 @@
       reward25: StorageAdapter.get("y6_cfg_r25", "25 days done! Movie night or favorite meal"),
       reward50: StorageAdapter.get("y6_cfg_r50", "Halfway (250 words)! Book, game, or weekend outing"),
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
+      waDad: String(StorageAdapter.get("y6_cfg_wa_dad", "")).replace(/\D/g, ""),
+      waMom: String(StorageAdapter.get("y6_cfg_wa_mom", "")).replace(/\D/g, ""),
       pin: String(StorageAdapter.get("y6_cfg_pin", "1234")),
       memo: StorageAdapter.get("y6_cfg_memo", "")
     };
@@ -3734,6 +3747,8 @@
     $("setReward25").value = cfg.reward25;
     $("setReward50").value = cfg.reward50;
     $("setReward100").value = cfg.reward100;
+    if ($("setWaDad")) $("setWaDad").value = cfg.waDad || "";
+    if ($("setWaMom")) $("setWaMom").value = cfg.waMom || "";
     $("setDailyCount").value = String(cfg.dailyCount);
     $("setAdvCount").value = String(cfg.advCount);
     $("setNewPin").value = "";
@@ -3865,7 +3880,18 @@
             <div class="tiny muted">${selSticker ? "Sticker Earned · " : ""}${words.length} word${words.length === 1 ? "" : "s"} studied</div>
           </div>
         </div>
-        ${selSticker ? `<button class="btn-secondary" id="btnToggleCalStickerEdit" type="button" style="min-height:34px;padding:0 12px;font-size:12px;">${ui.calEditingSticker ? "Done" : "Change Sticker"}</button>` : ""}
+        ${selSticker ? `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${(() => {
+              const cfg = getCfg();
+              if (cfg.waDad && cfg.waMom) {
+                return `<button class="btn-mint" id="btnCalWaDad" type="button" style="min-height:34px;padding:0 10px;font-size:12px;">💬 Tell Daddy</button>
+                        <button class="btn-mint" id="btnCalWaMom" type="button" style="min-height:34px;padding:0 10px;font-size:12px;">💬 Tell Mommy</button>`;
+              }
+              return `<button class="btn-mint" id="btnCalWaAny" type="button" style="min-height:34px;padding:0 10px;font-size:12px;">💬 Tell Daddy/Mommy!</button>`;
+            })()}
+            <button class="btn-secondary" id="btnToggleCalStickerEdit" type="button" style="min-height:34px;padding:0 12px;font-size:12px;">${ui.calEditingSticker ? "Done" : "Change Sticker"}</button>
+          </div>` : ""}
       </div>
       ${ui.calEditingSticker && selSticker ? `
         <div class="sticker-skin-grid" style="grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:12px;">
@@ -3889,6 +3915,9 @@
             </div>`;
         }).join("") : `<div class="tiny muted">No detailed word records saved for this date.</div>`}
       </div>`;
+    $("btnCalWaDad")?.addEventListener("click", () => openWhatsAppShare(sel, "dad"));
+    $("btnCalWaMom")?.addEventListener("click", () => openWhatsAppShare(sel, "mom"));
+    $("btnCalWaAny")?.addEventListener("click", () => openWhatsAppShare(sel, "auto"));
     $("btnToggleCalStickerEdit")?.addEventListener("click", () => {
       ui.calEditingSticker = !ui.calEditingSticker;
       renderCalendarTab();
@@ -3939,6 +3968,32 @@
   }
   $("btnCalStartStudy")?.addEventListener("click", startStudyFromCalendar);
   $("btnCalBannerNext")?.addEventListener("click", startStudyFromCalendar);
+  function buildWhatsAppReport(dateStr) {
+    const d = dateStr || todayStr();
+    const days = getCompletedDays();
+    const sticker = days.includes(d) ? getDayEmoji(d) : "🌟";
+    const words = getWordsForDate(d);
+    const lines = [
+      `Hi Daddy & Mommy! I finished my word study today! 🎉`,
+      `📅 ${d} · ${sticker} Sticker #${days.length}/100`,
+      `📚 Words (${words.length}): ${words.map(w => w.word).join(", ") || "completed"}`
+    ];
+    const written = words.filter(w => getProg(w.id).sentence).slice(0, 5);
+    if (written.length) {
+      lines.push("", "✍️ Writing:");
+      written.forEach(w => lines.push(`- ${w.word}: "${getProg(w.id).sentence}"`));
+    }
+    return lines.join("\n");
+  }
+  function openWhatsAppShare(dateStr, who) {
+    const cfg = getCfg();
+    const num = who === "dad" ? cfg.waDad : who === "mom" ? cfg.waMom : (cfg.waDad || cfg.waMom || "");
+    const text = encodeURIComponent(buildWhatsAppReport(dateStr));
+    const url = num ? `https://wa.me/${num}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+  $("btnCalBannerWa")?.addEventListener("click", () => openWhatsAppShare(todayStr(), "auto"));
+
   $("btnCalBannerClose")?.addEventListener("click", () => {
     $("calendarDoneBanner")?.classList.add("hidden");
     toast("Great work today! See you next time! 🌟");
@@ -4020,6 +4075,8 @@
     StorageAdapter.set("y6_cfg_r25", $("setReward25").value.trim() || "25-sticker reward");
     StorageAdapter.set("y6_cfg_r50", $("setReward50").value.trim() || "50-sticker reward");
     StorageAdapter.set("y6_cfg_r100", $("setReward100").value.trim() || "100-sticker grand reward");
+    if ($("setWaDad")) StorageAdapter.set("y6_cfg_wa_dad", $("setWaDad").value.replace(/\D/g, ""));
+    if ($("setWaMom")) StorageAdapter.set("y6_cfg_wa_mom", $("setWaMom").value.replace(/\D/g, ""));
     StorageAdapter.set("y6_cfg_daily", Number($("setDailyCount").value));
     StorageAdapter.set("y6_cfg_adv", Number($("setAdvCount").value));
     const np = $("setNewPin").value.trim();
