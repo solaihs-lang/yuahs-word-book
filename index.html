@@ -2579,10 +2579,13 @@
       const u = UNIT_MAP[w.unit];
       const p = getProg(id);
       const isSel = id === ui.activeWordId;
+      const spoke = (p.shadowCount || 0) >= 1;
+      const icon = p.stickerEarned ? esc(w.sticker) : (p.done || spoke ? "✓" : "○");
+      const metaLabel = p.done ? "Done" : (spoke ? "Spoken" : (p.wrongCount > 0 ? "Review" : ""));
       return `
-        <button class="word-chip ${isSel ? "selected" : ""} ${p.done ? "done" : ""}" data-pick-word="${w.id}" type="button">
-          <span class="wc-word">${p.stickerEarned ? esc(w.sticker) : "○"} ${esc(w.word)}</span>
-          ${p.wrongCount > 0 && !p.done ? `<span class="wc-meta">Review</span>` : ""}
+        <button class="word-chip ${isSel ? "selected" : ""} ${(p.done || spoke) ? "done" : ""}" data-pick-word="${w.id}" type="button">
+          <span class="wc-word">${icon} ${esc(w.word)}</span>
+          ${metaLabel ? `<span class="wc-meta">${metaLabel}</span>` : ""}
         </button>`;
     }).join("");
   }
@@ -2713,12 +2716,22 @@
           ${step1Done ? `
             <div class="feedback-box good">
               <strong>🎉 Step 1 Done!</strong>
-              <div>Awesome work saying “${esc(item.word)}”! Tap <strong>Next: Academic Writing →</strong> to continue.</div>
+              <div>Awesome work saying “${esc(item.word)}”! Continue to <strong>Writing</strong> or pick the next remaining word.</div>
             </div>` : ""}
 
-          <div class="row-between" style="margin-top:4px;">
+          <div class="row-between" style="margin-top:4px;gap:8px;flex-wrap:wrap;">
             <button class="btn-peach" id="btnMarkReview" type="button">Mark for Review</button>
-            <button class="${step1Done ? "btn-mint" : "btn-primary"}" id="btnNextStep2" type="button">${step1Done ? "✓ Done! Next: Academic Writing →" : "Next: Academic Writing →"}</button>
+            ${(() => {
+              const rem = ui.sessionIds.filter(id => {
+                if (id === item.id) return false;
+                const rp = getProg(id);
+                return !rp.done && !rp.stickerEarned && (rp.shadowCount || 0) < 1;
+              });
+              return rem.length
+                ? `<button class="btn-secondary" id="btnNextRemaining" type="button">Next Word (${rem.length} left) →</button>`
+                : "";
+            })()}
+            <button class="${step1Done ? "btn-mint" : "btn-primary"}" id="btnNextStep2" type="button">${step1Done ? "✓ Next: Academic Writing →" : "Next: Academic Writing →"}</button>
           </div>
         </div>`;
     } else if (step === 2) {
@@ -3080,9 +3093,18 @@
           ui.shadowLocal[i] = !ui.shadowLocal[i];
           const count = ui.shadowLocal.filter(Boolean).length;
           saveProg(item.id, { shadowCount: count });
-          if (count >= 1) toast("🎉 Step 1 done!");
+          if (count >= 1) toast("🎉 Checked! Step 1 done!");
+          renderTodayStrip();
           renderMissionCard();
         });
+      });
+      $("btnNextRemaining")?.addEventListener("click", () => {
+        const rem = ui.sessionIds.filter(id => {
+          if (id === item.id) return false;
+          const rp = getProg(id);
+          return !rp.done && !rp.stickerEarned && (rp.shadowCount || 0) < 1;
+        });
+        if (rem.length) selectWord(rem[0]);
       });
       $("btnMarkReview")?.addEventListener("click", () => {
         const p = getProg(item.id);
@@ -3192,9 +3214,18 @@
         switchTab("stickers");
       });
       $("btnNextWord")?.addEventListener("click", () => {
-        const idx = ui.sessionIds.indexOf(item.id);
-        const nextId = ui.sessionIds[(idx + 1) % ui.sessionIds.length] || item.id;
-        selectWord(nextId);
+        const remaining = ui.sessionIds.filter(id => {
+          if (id === item.id) return false;
+          const rp = getProg(id);
+          return !rp.done && !rp.stickerEarned;
+        });
+        if (remaining.length) {
+          selectWord(remaining[0]);
+        } else {
+          const idx = ui.sessionIds.indexOf(item.id);
+          const nextId = ui.sessionIds[(idx + 1) % ui.sessionIds.length] || item.id;
+          selectWord(nextId);
+        }
       });
     }
   }
@@ -3204,7 +3235,7 @@
     clearVoiceRecording();
     ui.activeWordId = wordId;
     ui.step = 1;
-    ui.shadowLocal = [false];
+    ui.shadowLocal = [(getProg(wordId).shadowCount || 0) >= 1];
     ui.sttFeedback = null;
     ui.sttListening = false;
     ui.dictationText = "";
