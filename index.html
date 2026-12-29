@@ -2036,7 +2036,7 @@
           gotError = true;
           finish();
           this._activeRec = null;
-          onError("no-speech");
+          onError("nomatch");
         };
         rec.onerror = (e) => {
           if (settled) return;
@@ -2076,7 +2076,7 @@
               onResult(latestAlts);
             } else {
               try { rec.abort(); } catch {}
-              onError("no-speech");
+              onError("timeout-8s");
             }
           }
         }, 8000);
@@ -2089,16 +2089,16 @@
         // Reuse single SpeechRecognition instance so iPadOS Safari doesn't hand back a muted stream on retry
         const rec = this._ensureRec();
         return attachAndStart(rec);
-      } catch {
+      } catch (e1) {
         // If previous instance was still ending (InvalidStateError), reset and create one fresh synchronously
         try { if (this._rec) this._rec.abort(); } catch {}
         this._rec = null;
         try {
           const fresh = this._ensureRec();
           return attachAndStart(fresh);
-        } catch {
+        } catch (e2) {
           this._activeRec = null;
-          onError("blocked");
+          onError("blocked:" + (e2?.name || e1?.name || "start-failed"));
           return null;
         }
       }
@@ -2858,15 +2858,15 @@
           },
           (err) => {
             ui.sttListening = false;
-            let msg = "Could not start microphone. Please try again or tap Read 1 manually.";
+            let msg = `Could not start microphone (code: ${err}). Please try again or tap Read 1 manually.`;
             if (err === "not-allowed" || err === "service-not-allowed") {
-              msg = "Microphone permission is blocked. Open iPad Settings → Safari → Microphone → Allow, then reload.";
+              msg = `Microphone permission is blocked (code: ${err}). Open iPad Settings → Safari → Microphone → Allow, then reload.`;
             } else if (err === "no-speech") {
-              msg = "No speech detected. Tap Speak & Check and say the word closer to the microphone.";
+              msg = "No speech detected (code: no-speech). Tap Speak & Check and say the word closer to the microphone.";
             } else if (err === "audio-capture") {
-              msg = "No microphone found or another app is using it.";
+              msg = "No microphone found or another app is using it (code: audio-capture).";
             } else if (err === "unsupported") {
-              msg = "Live speech check is not supported here. Tap Read 1 after saying it aloud.";
+              msg = "Live speech check is not supported here (code: unsupported). Tap Read 1 after saying it aloud.";
             }
             ui.sttFeedback = { matched: false, isError: true, heard: "", note: msg };
             renderMissionCard();
@@ -2883,7 +2883,7 @@
                   matched: false,
                   isError: true,
                   heard: "",
-                  note: "Listening stopped without hearing a word. Tap Speak & Check and try again!"
+                  note: "Listening stopped without hearing a word (code: onend-empty). Tap Speak & Check and try again!"
                 };
                 renderMissionCard();
               } else {
