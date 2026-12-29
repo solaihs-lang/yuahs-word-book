@@ -2244,7 +2244,7 @@
         { ok: hasFullSentence, label: `Complete sentence (10+ words, .)` },
         { ok: hasReason, label: "Clear reason (because/although)" },
         { ok: hasEvidence, label: "Example or evidence" },
-        { ok: !hasVague && !usesWeakOpener, label: "Specific academic phrasing" }
+        { ok: matchedTopic && words.length >= 6 && !hasVague && !usesWeakOpener, label: "Specific academic phrasing" }
       ];
       const score = checks.filter(c => c.ok).length;
       const tips = [];
@@ -2743,7 +2743,6 @@
           </div>
           <div class="tts-row">
             <button class="btn-primary" id="btnEvalSent" type="button">Review & Improve Writing</button>
-            ${PronunciationProvider.hasSTT ? `<button class="btn-secondary" id="btnDictateSent" type="button">🎤 Dictate</button>` : ""}
           </div>
           ${ui.sentFeedback ? `
             <div class="feedback-box ${ui.sentFeedback.score >= 4 ? "good" : "warn"}">
@@ -3124,13 +3123,6 @@
         saveProg(item.id, { sentence: val });
         ui.sentFeedback = SentenceEvaluator.evaluate(item, val);
         renderMissionCard();
-      });
-      $("btnDictateSent")?.addEventListener("click", () => {
-        toast("Listening for your sentence...");
-        PronunciationProvider.recognizeOnce(
-          (alts) => { inp.value = alts[0] || ""; saveProg(item.id, { sentence: inp.value }); },
-          () => toast("Speech input is unavailable here. Please type instead.")
-        );
       });
       $("btnBackStep1")?.addEventListener("click", () => { ui.step = 1; renderMissionCard(); });
       $("btnNextStep3")?.addEventListener("click", () => { ui.step = 3; renderMissionCard(); });
