@@ -1067,40 +1067,23 @@
     </div>
   </header>
 
-  <!-- Context Banner -->
-  <section class="context-card">
-    <div class="theme-row">
-      <div class="theme-copy">
-        <div class="theme-label">Term 2 Big Idea</div>
-        <h2 class="theme-title">“Don't Judge a Book by its Cover”</h2>
-        <p class="theme-q">How can we challenge prejudice, bias and discrimination to create a fairer world?</p>
+  <!-- Sticker Progress & Milestone Rewards Strip -->
+  <section class="context-card" style="padding:14px 16px;display:grid;gap:10px;">
+    <div id="studyDatesBox" class="hidden" aria-hidden="true"></div>
+    <button class="gauge-card" id="btnGaugeOpen" type="button" style="width:100%;text-align:left;padding:12px 14px;">
+      <div class="gauge-top">
+        <div class="gauge-count" id="gaugeCount">0 <span>/ 100</span></div>
+        <div class="gauge-remain" id="gaugeRemain">10 days left to next reward</div>
       </div>
-    </div>
-
-    <div class="info-strip">
-      <div class="dates-box" id="studyDatesBox" aria-label="Study dates">
-        <div class="date-chip">
-          <span class="d-when">Study Log</span>
-          <span class="d-name">No sessions yet</span>
-          <span class="d-note">Complete your first word to record today</span>
-        </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="gaugeFill" style="width: 0%;"></div>
       </div>
-
-      <button class="gauge-card" id="btnGaugeOpen" type="button">
-        <div class="gauge-top">
-          <div class="gauge-count" id="gaugeCount">0 <span>/ 50</span></div>
-          <div class="gauge-remain" id="gaugeRemain">50 left to unlock reward</div>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="gaugeFill" style="width: 0%;"></div>
-        </div>
-        <div id="milestonePips" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;"></div>
-        <div class="gauge-sub">
-          <span id="gaugeNextTitle">50 Stickers: Tap to preview reward</span>
-          <span id="streakLabel">0-day streak</span>
-        </div>
-      </button>
-    </div>
+      <div id="milestonePips" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;"></div>
+      <div class="gauge-sub" style="margin-top:8px;">
+        <span id="gaugeNextTitle">10-sticker reward</span>
+        <span id="streakLabel">0-day streak</span>
+      </div>
+    </button>
   </section>
 
   <!-- View Tabs -->
@@ -2708,10 +2691,20 @@
     $("gaugeRemain").textContent = remain === 0 ? "🎉 100-day (500 words) complete!" : `${remain} day(s) to next reward`;
     $("gaugeFill").style.width = `${pct}%`;
     if ($("milestonePips")) {
+      const rewardMap = { 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+      const iconMap = { 10: "🎁", 25: "🎉", 50: "🏆", 100: "👑" };
       $("milestonePips").innerHTML = MILESTONES.map(m => {
         const done = earned >= m;
         const active = !done && m === target;
-        return `<div style="text-align:center;font-size:11px;font-weight:${done || active ? "700" : "500"};padding:3px 0;border-radius:8px;border:1px solid ${done || active ? "var(--accent)" : "var(--line)"};background:${done ? "var(--accent)" : active ? "var(--accent-soft)" : "var(--surface-soft)"};color:${done ? "#fff" : active ? "var(--accent)" : "var(--ink-2)"};">${done ? "✓ " : ""}${m}</div>`;
+        const left = Math.max(0, m - earned);
+        const rText = String(rewardMap[m] || `${m}-sticker reward`).split("!")[0];
+        return `<div style="text-align:left;padding:8px 10px;border-radius:12px;border:1.5px solid ${done ? "#10b981" : (active ? "var(--accent)" : "var(--line)")};background:${done ? "#ecfdf5" : (active ? "var(--accent-soft)" : "var(--surface-soft)")};color:${done ? "#065f46" : (active ? "var(--accent)" : "var(--ink-2)")};display:grid;gap:2px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;">
+            <span>${iconMap[m]} ${m}</span>
+            <span style="font-size:10.5px;">${done ? "✓ Done" : `${left} left`}</span>
+          </div>
+          <div style="font-size:10.5px;line-height:1.25;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(rText)}</div>
+        </div>`;
       }).join("");
     }
     const rewardLabelMap = { 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
