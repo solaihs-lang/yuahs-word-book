@@ -2184,6 +2184,59 @@
         { re: /\bso\b/i, fix: "Try replacing casual 'so' with 'therefore', 'consequently', or 'as a result'." }
       ];
 
+      // Friendly Year 6 grammar & spelling checks (Wrong -> Better)
+      const grammarFixes = [];
+      if (/\bi\b/.test(text)) {
+        grammarFixes.push("Always capitalise the pronoun 'I' (e.g., \"i saw\" → \"I saw\").");
+      }
+      const dupMatch = text.match(/\b([a-zA-Z]+)\s+\1\b/i);
+      if (dupMatch) {
+        grammarFixes.push(`Repeated word "${dupMatch[1]} ${dupMatch[1]}" → keep it just once.`);
+      }
+      if (/\s+[,.!?;:]/.test(text)) {
+        grammarFixes.push("Remove the extra space before punctuation (e.g., \"word .\" → \"word.\").");
+      }
+      if (/\s{2,}/.test(text)) {
+        grammarFixes.push("Use only a single space between words.");
+      }
+      const artA = text.match(/\ba\s+([aeiou][a-z]*)\b/i);
+      if (artA && !/^(uni|use|usu|eur|one)/i.test(artA[1])) {
+        grammarFixes.push(`Use "an" before a vowel sound: "a ${artA[1]}" → "an ${artA[1]}".`);
+      }
+      const artAn = text.match(/\ban\s+([bcdfghjklmnpqrstvwxyz][a-z]*)\b/i);
+      if (artAn && !/^(hour|honest|heir|honor)/i.test(artAn[1])) {
+        grammarFixes.push(`Use "a" before a consonant sound: "an ${artAn[1]}" → "a ${artAn[1]}".`);
+      }
+      if (/\b(he|she|it)\s+(don't|do not|have|go)\b/i.test(text)) {
+        grammarFixes.push("Subject–verb agreement: with he/she/it, use does not / has / goes (e.g., \"she have\" → \"she has\").");
+      }
+      if (/\b(i|you|we|they)\s+(doesn't|does not|is|was)\b/i.test(text) && !/\bi\s+was\b/i.test(text)) {
+        grammarFixes.push("Subject–verb agreement: with I/you/we/they, use do not / are / were (e.g., \"they is\" → \"they are\").");
+      }
+      if (/\b(he|she|it)\s+(are|were)\b/i.test(text)) {
+        grammarFixes.push("Subject–verb agreement: with he/she/it, use is / was (e.g., \"he are\" → \"he is\").");
+      }
+      const typoMap = [
+        [/\b(becuase|becouse|beacuse)\b/i, "because"],
+        [/\bteh\b/i, "the"],
+        [/\brecieve\b/i, "receive"],
+        [/\bdefinately\b/i, "definitely"],
+        [/\bwich\b/i, "which"],
+        [/\bthier\b/i, "their"],
+        [/\balot\b/i, "a lot"],
+        [/\bdont\b/i, "do not"],
+        [/\bcant\b/i, "cannot"],
+        [/\bdidnt\b/i, "did not"],
+        [/\bdoesnt\b/i, "does not"],
+        [/\bisnt\b/i, "is not"],
+        [/\bwasnt\b/i, "was not"],
+        [/\bwont\b/i, "will not"]
+      ];
+      typoMap.forEach(([re, fix]) => {
+        const m = text.match(re);
+        if (m) grammarFixes.push(`Spelling/form: "${m[0]}" → "${fix}".`);
+      });
+
       const tips = [];
       if (!hasWord) tips.push(`Include the target word "${item.word}" (or a valid form of it).`);
       if (words.length < 8) tips.push(`Expand your sentence (${words.length} words now). Aim for 8–15 words by adding a reason, contrast, or specific detail.`);
@@ -2194,13 +2247,13 @@
         if (rule.re.test(text) && tips.length < 6) tips.push(rule.fix);
       });
 
-      const academicClean = hasWord && words.length >= 6 && !styleMap.slice(0, 12).some(r => r.re.test(text));
+      const academicClean = hasWord && words.length >= 6 && grammarFixes.length === 0 && !styleMap.slice(0, 12).some(r => r.re.test(text));
       const checks = [
         { ok: hasWord, label: `Target word (${item.word})` },
         { ok: words.length >= 8, label: `Depth: 8+ words (${words.length})` },
         { ok: startsCap && endsPunct, label: "Capital & punctuation" },
         { ok: hasConnector, label: "Academic connective" },
-        { ok: academicClean, label: "Formal tone & word choice" }
+        { ok: academicClean, label: "Formal tone & grammar" }
       ];
       const score = checks.filter(c => c.ok).length;
       const level = score >= 5 ? "Academic Ready ✨" : score >= 3 ? "Solid Draft" : "Developing";
@@ -2209,7 +2262,7 @@
       else if (score >= 3) summary = "Good draft! Apply one or two tips below to raise it to an academic standard.";
       else summary = "Keep building! Follow the coaching checklist below to revise your sentence.";
 
-      return { score, level, hasWord, checks, tips, summary, upgrade: item.upgrade };
+      return { score, level, hasWord, checks, grammarFixes, tips, summary, upgrade: item.upgrade };
     },
     evaluateCT(item, rawText) {
       const text = (rawText || "").trim();
@@ -2761,8 +2814,30 @@
           </div>
         </div>`;
     } else if (step === 2) {
+      const posLow = String(item.pos || "").toLowerCase();
+      const starter = posLow.includes("verb")
+        ? `Researchers often ${item.word} ... because ...`
+        : posLow.includes("adj")
+          ? `The ... appeared ${item.word}, although ...`
+          : `The concept of ${item.word} is important because ...`;
+      const connectives = ["because", "although", "therefore", "however", "whereas", "so that"];
       stepBody = `
         <div class="step-panel">
+          <div class="tip-box" style="background:rgba(255,255,255,.88);border:1.5px solid rgba(124,108,240,.22);display:grid;gap:6px;">
+            <div style="font-size:12.5px;font-weight:800;color:var(--primary,#6d28d9);">🧭 Sentence Guide</div>
+            <div style="font-size:12.5px;line-height:1.45;color:#374151;">
+              <strong>Formula:</strong> [Who / What] + <strong>${esc(item.word)}</strong> + [reason or detail] + <strong>.</strong>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button class="btn-secondary" id="btnUseStarter" type="button" style="min-height:32px;padding:0 10px;font-size:12px;">Use starter</button>
+              <span style="font-size:11.5px;color:#6b7280;font-style:italic;">“${esc(starter)}”</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+              <span style="font-size:11px;font-weight:700;color:#6b7280;">Connectives:</span>
+              ${connectives.map(c => `<button class="check-chip" data-add-conn="${esc(c)}" type="button" style="min-height:28px;padding:0 9px;font-size:11.5px;">+ ${esc(c)}</button>`).join("")}
+            </div>
+          </div>
+
           <div class="field">
             <label for="sentInput">Write an academic sentence using <strong>“${esc(item.word)}”</strong>.</label>
             <textarea id="sentInput" placeholder="Example: ${esc(item.ex)}">${esc(p.sentence || "")}</textarea>
@@ -2780,6 +2855,11 @@
               <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;">
                 ${ui.sentFeedback.checks.map(c => `<span class="badge ${c.ok ? "b-writing" : "b-service"}">${c.ok ? "✓" : "·"} ${esc(c.label)}</span>`).join("")}
               </div>
+              ${ui.sentFeedback.grammarFixes && ui.sentFeedback.grammarFixes.length ? `
+                <div class="tiny" style="margin-top:6px;font-weight:700;color:#b45309;">📝 Grammar & spelling fixes:</div>
+                <ul style="margin:2px 0 0 18px;padding:0;font-size:12.5px;display:grid;gap:3px;color:#92400e;">
+                  ${ui.sentFeedback.grammarFixes.map(g => `<li>${esc(g)}</li>`).join("")}
+                </ul>` : ""}
               ${ui.sentFeedback.tips && ui.sentFeedback.tips.length ? `
                 <div class="tiny" style="margin-top:6px;font-weight:700;">How to improve:</div>
                 <ul style="margin:2px 0 0 18px;padding:0;font-size:12.5px;display:grid;gap:3px;">
@@ -3145,6 +3225,28 @@
     if (ui.step === 2) {
       const inp = $("sentInput");
       inp?.addEventListener("input", () => saveProg(item.id, { sentence: inp.value }));
+      $("btnUseStarter")?.addEventListener("click", () => {
+        if (!inp) return;
+        const posLow = String(item.pos || "").toLowerCase();
+        const st = posLow.includes("verb")
+          ? `Researchers often ${item.word} `
+          : posLow.includes("adj")
+            ? `The result appeared ${item.word}, although `
+            : `The concept of ${item.word} is important because `;
+        inp.value = st;
+        saveProg(item.id, { sentence: inp.value });
+        inp.focus();
+      });
+      document.querySelectorAll("[data-add-conn]").forEach(b => {
+        b.addEventListener("click", () => {
+          if (!inp) return;
+          const c = b.dataset.addConn;
+          const cur = inp.value.trimEnd();
+          inp.value = cur ? `${cur} ${c} ` : `${c.charAt(0).toUpperCase() + c.slice(1)} `;
+          saveProg(item.id, { sentence: inp.value });
+          inp.focus();
+        });
+      });
       $("btnEvalSent")?.addEventListener("click", () => {
         const val = inp.value.trim();
         if (!val) { toast("Write one English sentence first."); return; }
