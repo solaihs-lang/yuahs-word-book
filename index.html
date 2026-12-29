@@ -1078,7 +1078,7 @@
       <div class="progress-track">
         <div class="progress-fill" id="gaugeFill" style="width: 0%;"></div>
       </div>
-      <div id="milestonePips" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;"></div>
+      <div id="milestonePips" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px;"></div>
       <div class="gauge-sub" style="margin-top:8px;">
         <span id="gaugeNextTitle">5-sticker reward</span>
         <span id="streakLabel">0-day streak</span>
@@ -2681,7 +2681,7 @@
     const completedDays = getCompletedDays();
     const earned = completedDays.length;
     const wordsMastered = getAllEarned().length;
-    const MILESTONES = [5, 25, 50, 100];
+    const MILESTONES = [5, 10, 25, 50, 100];
     const target = MILESTONES.find(g => earned < g) || 100;
     const remain = Math.max(0, target - earned);
     const pct = Math.min(100, (earned / target) * 100);
@@ -2691,8 +2691,8 @@
     $("gaugeRemain").textContent = remain === 0 ? "🎉 100-day (500 words) complete!" : `${remain} day(s) to next reward`;
     $("gaugeFill").style.width = `${pct}%`;
     if ($("milestonePips")) {
-      const rewardMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
-      const iconMap = { 5: "🎁", 25: "🎉", 50: "🏆", 100: "👑" };
+      const rewardMap = { 5: "First 5-day streak! Small treat!", 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+      const iconMap = { 5: "🎁", 10: "🍬", 25: "🎉", 50: "🏆", 100: "👑" };
       $("milestonePips").innerHTML = MILESTONES.map(m => {
         const done = earned >= m;
         const active = !done && m === target;
@@ -2707,7 +2707,7 @@
         </div>`;
       }).join("");
     }
-    const rewardLabelMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
+    const rewardLabelMap = { 5: "First 5-day streak! Small treat!", 10: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
     $("gaugeNextTitle").textContent = `${target}-sticker reward: ${rewardLabelMap[target]}`;
     $("streakLabel").textContent = `${wordsMastered}/500 words · ${st.count || 0}-day streak`;
     renderStudyDates();
@@ -2997,7 +2997,7 @@
       const todayKey = todayStr();
       const dayList = getCompletedDays();
       const dayTotal = dayList.length || (todayAllDone ? 1 : 0);
-      const nextGoal = [5, 25, 50, 100].find(g => dayTotal < g) || 100;
+      const nextGoal = [5, 10, 25, 50, 100].find(g => dayTotal < g) || 100;
       const remain = Math.max(0, nextGoal - dayTotal);
       const selectedDaySkin = ui.pendingDaySkin || getDayEmoji(todayKey);
 
@@ -3406,7 +3406,7 @@
             finishedAt: new Date().toISOString()
           });
         }
-        if (newDaySticker && [5, 25, 50, 100].includes(dayTotal)) {
+        if (newDaySticker && [5, 10, 25, 50, 100].includes(dayTotal)) {
           toast(`🎉 Milestone reached! ${dayTotal}-sticker reward unlocked!`);
         } else if (todayAllDone) {
           const studyCnt = dayTotal;
@@ -3501,7 +3501,7 @@
     const cfg = getCfg();
     const completedDays = getCompletedDays();
     const earned = completedDays.length;
-    const MILESTONES = [5, 25, 50, 100];
+    const MILESTONES = [5, 10, 25, 50, 100];
     const target = MILESTONES.find(g => earned < g) || 100;
     const rewardMap = { 5: cfg.reward10, 25: cfg.reward25, 50: cfg.reward50, 100: cfg.reward100 };
 
