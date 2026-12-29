@@ -2350,7 +2350,7 @@
     sessionIds: [],
     activeWordId: null,
     step: 1, // 1=pron, 2=sent, 3=ct, 4=sticker
-    shadowLocal: [false, false, false, false, false],
+    shadowLocal: [false],
     sttFeedback: null,
     sttListening: false,
     ttsPlaying: false,
@@ -2534,7 +2534,7 @@
     let stepBody = "";
     if (step === 1) {
       const shadowCount = ui.shadowLocal.filter(Boolean).length;
-      const step1Done = shadowCount >= 5;
+      const step1Done = shadowCount >= 1;
       stepBody = `
         <div class="step-panel">
           <div class="tip-box" style="background:rgba(255,255,255,.78);border-color:rgba(124,108,240,.22);">
@@ -2542,8 +2542,8 @@
             <div style="margin-top:4px;font-size:12.5px;line-height:1.5;">
               1. Tap <strong>🔊 Listen</strong> to hear “<strong>${esc(item.word)}</strong>” (turn off iPad Silent Mode / raise volume).<br>
               ${PronunciationProvider.hasSTT
-                ? `2. Tap <strong>🎤 Speak & Check</strong> → wait until it says <strong>“Listening...”</strong> → say the word clearly.<br>3. Get <strong>5/5 checks</strong> to finish Step 1!`
-                : `2. Say the word aloud 5 times and tap <strong>Read 1–5</strong> below.<br>3. Finish all <strong>5/5 checks</strong>, then go to Step 2!`}
+                ? `2. Tap <strong>🎤 Speak & Check</strong> → wait until it says <strong>“Listening...”</strong> → say the word clearly.<br>3. Pass <strong>once</strong> to complete Step 1!`
+                : `2. Say the word aloud and tap <strong>Read 1</strong> below.<br>3. Check it once, then go to Step 2!`}
             </div>
           </div>
 
@@ -2582,20 +2582,19 @@
 
           <div>
             <div class="row-between" style="margin-bottom:6px;gap:8px;">
-              <div class="tiny" style="font-weight:700;">Progress: <strong>${shadowCount}/5</strong> repetitions</div>
-              <span class="badge ${step1Done ? "b-writing" : "b-service"}">${step1Done ? "✓ Step 1 Complete!" : `${5 - shadowCount} left`}</span>
+              <div class="tiny" style="font-weight:700;">Check: <strong>${shadowCount}/1</strong></div>
+              <span class="badge ${step1Done ? "b-writing" : "b-service"}">${step1Done ? "✓ Step 1 Complete!" : "Not checked yet"}</span>
             </div>
             <div class="shadow-checks">
-              ${[0,1,2,3,4].map(i => `
-                <button class="check-chip ${ui.shadowLocal[i] ? "checked" : ""}" data-shadow="${i}" type="button">
-                  ${ui.shadowLocal[i] ? "✓" : "○"} Read ${i + 1}
-                </button>`).join("")}
+              <button class="check-chip ${ui.shadowLocal[0] ? "checked" : ""}" data-shadow="0" type="button">
+                ${ui.shadowLocal[0] ? "✓" : "○"} Read 1
+              </button>
             </div>
           </div>
 
           ${step1Done ? `
             <div class="feedback-box good">
-              <strong>🎉 Step 1 Done! (5/5 Complete)</strong>
+              <strong>🎉 Step 1 Done!</strong>
               <div>Awesome work saying “${esc(item.word)}”! Tap <strong>Next: Academic Writing →</strong> to continue.</div>
             </div>` : ""}
 
@@ -2800,26 +2799,20 @@
             const res = PronunciationProvider.scoreWord(item.word, alts);
             ui.sttFeedback = res;
             if (res.matched) {
-              const nextIdx = ui.shadowLocal.findIndex(v => !v);
-              if (nextIdx !== -1) {
-                ui.shadowLocal[nextIdx] = true;
-                const count = ui.shadowLocal.filter(Boolean).length;
-                saveProg(item.id, { shadowCount: count });
-                ui.sttFeedback.note = count === 5
-                  ? "🎉 5/5 complete! Step 1 is done — tap Next: Academic Writing → below!"
-                  : `Great job! Read ${nextIdx + 1} checked (${count}/5). ${5 - count} more to go!`;
-                toast(count === 5
-                  ? "🎉 5/5 complete! Step 1 done!"
-                  : `✅ Great job! (${count}/5)`);
+              if (!ui.shadowLocal[0]) {
+                ui.shadowLocal[0] = true;
+                saveProg(item.id, { shadowCount: 1 });
+                ui.sttFeedback.note = "🎉 Great job! Step 1 is done — tap Next: Academic Writing → below!";
+                toast("🎉 Great job! Step 1 done!");
               } else {
-                ui.sttFeedback.note = "🎉 Great job! All 5/5 repetitions are already complete!";
+                ui.sttFeedback.note = "🎉 Great job! Step 1 is already complete!";
               }
             }
             renderMissionCard();
           },
           (err) => {
             ui.sttListening = false;
-            let msg = "Could not start microphone. Please try again or tap Read 1–5 manually.";
+            let msg = "Could not start microphone. Please try again or tap Read 1 manually.";
             if (err === "not-allowed" || err === "service-not-allowed") {
               msg = "Microphone permission is blocked. Open iPad Settings → Safari → Microphone → Allow, then reload.";
             } else if (err === "no-speech") {
@@ -2827,7 +2820,7 @@
             } else if (err === "audio-capture") {
               msg = "No microphone found or another app is using it.";
             } else if (err === "unsupported") {
-              msg = "Live speech check is not supported here. Tap Read 1–5 after saying it aloud.";
+              msg = "Live speech check is not supported here. Tap Read 1 after saying it aloud.";
             }
             ui.sttFeedback = { matched: false, isError: true, heard: "", note: msg };
             renderMissionCard();
@@ -2983,7 +2976,7 @@
     PronunciationProvider.stopListening();
     ui.activeWordId = wordId;
     ui.step = 1;
-    ui.shadowLocal = [false, false, false, false, false];
+    ui.shadowLocal = [false];
     ui.sttFeedback = null;
     ui.sttListening = false;
     ui.ttsPlaying = false;
@@ -3265,7 +3258,7 @@
     btn.addEventListener("click", () => {
       StorageAdapter.set("y6_cfg_mode", btn.dataset.mode);
       buildSessionSet(true);
-      ui.step = 1; ui.shadowLocal = [false, false, false, false, false];
+      ui.step = 1; ui.shadowLocal = [false];
       renderAll();
       toast(`모드를 '${btn.textContent.trim()}'(으)로 바꿨어요.`);
     });
@@ -3282,7 +3275,7 @@
 
   $("btnShuffleSet").addEventListener("click", () => {
     buildSessionSet(true);
-    ui.step = 1; ui.shadowLocal = [false, false, false, false, false];
+    ui.step = 1; ui.shadowLocal = [false];
     renderAll();
     toast("New word set ready!");
   });
