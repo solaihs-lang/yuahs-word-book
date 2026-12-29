@@ -1892,57 +1892,138 @@
   const PronunciationProvider = {
     hasTTS: typeof window !== "undefined" && "speechSynthesis" in window,
     hasSTT: typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
-    speak(text, rate = 1.0) {
-      if (!this.hasTTS) return false;
+    _voices: [],
+    _activeRec: null,
+    initVoices() {
+      if (!this.hasTTS) return;
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = "en-GB";
-        const voices = window.speechSynthesis.getVoices();
-        const pref = voices.find(v => /en[-_]GB/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang));
-        if (pref) u.voice = pref;
-        u.rate = rate;
-        window.speechSynthesis.speak(u);
+        const load = () => {
+          const v = window.speechSynthesis.getVoices();
+          if (v && v.length) this._voices = v;
+        };
+        load();
+        if (window.speechSynthesis.addEventListener) {
+          window.speechSynthesis.addEventListener("voiceschanged", load);
+        }
+      } catch {}
+    },
+    speak(text, rate = 0.92, onStatus) {
+      if (!this.hasTTS) {
+        onStatus?.("error", "Audio playback is unavailable on this device.");
+        return false;
+      }
+      try {
+        const synth = window.speechSynthesis;
+        const doSpeak = () => {
+          const u = new SpeechSynthesisUtterance(String(text || ""));
+          u.lang = "en-US";
+          u.rate = rate;
+          u.pitch = 1.0;
+          u.volume = 1.0;
+          const voices = (this._voices && this._voices.length) ? this._voices : synth.getVoices();
+          const enVoice =
+            voices.find(v => /en[-_]GB/i.test(v.lang) && v.localService) ||
+            voices.find(v => /en[-_]US/i.test(v.lang) && v.localService) ||
+            voices.find(v => /en[-_]GB/i.test(v.lang)) ||
+            voices.find(v => /en[-_]US/i.test(v.lang)) ||
+            voices.find(v => /^en/i.test(v.lang));
+          if (enVoice) {
+            u.voice = enVoice;
+            u.lang = enVoice.lang;
+          }
+          // Keep reference so iPadOS Safari does not garbage-collect utterance mid-speech
+          window.__ywbActiveUtterance = u;
+          u.onstart = () => onStatus?.("playing");
+          u.onend = () => {
+            window.__ywbActiveUtterance = null;
+            onStatus?.("ended");
+          };
+          u.onerror = (ev) => {
+            window.__ywbActiveUtterance = null;
+            onStatus?.("error", ev?.error || "playback-failed");
+          };
+          try { if (synth.paused) synth.resume(); } catch {}
+          synth.speak(u);
+        };
+        // Avoid Safari bug where unconditional cancel() before speak() drops audio
+        if (synth.speaking || synth.pending) {
+          synth.cancel();
+          setTimeout(doSpeak, 70);
+        } else {
+          doSpeak();
+        }
         return true;
       } catch {
+        onStatus?.("error", "playback-failed");
         return false;
       }
     },
+    stopListening() {
+      if (this._activeRec) {
+        try { this._activeRec.abort(); } catch {}
+        this._activeRec = null;
+      }
+    },
     /* Future external API hook (e.g. Azure Pronunciation Assessment / Whisper) */
-    recognizeOnce(onResult, onError) {
+    recognizeOnce(onResult, onError, callbacks = {}) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { onError("unsupported"); return null; }
+      this.stopListening();
       try {
         const rec = new SR();
-        rec.lang = "en-GB";
+        this._activeRec = rec;
+        let gotResult = false;
+        let gotError = false;
+        rec.lang = "en-US";
         rec.interimResults = false;
-        rec.maxAlternatives = 3;
+        rec.maxAlternatives = 5;
+        rec.continuous = false;
+        rec.onstart = () => callbacks.onStart?.();
         rec.onresult = (e) => {
-          const alts = Array.from(e.results[0]).map(a => a.transcript);
+          gotResult = true;
+          const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
           onResult(alts);
         };
-        rec.onerror = (e) => onError(e.error || "error");
+        rec.onnomatch = () => {
+          gotError = true;
+          onError("no-speech");
+        };
+        rec.onerror = (e) => {
+          gotError = true;
+          onError(e?.error || "error");
+        };
+        rec.onend = () => {
+          if (this._activeRec === rec) this._activeRec = null;
+          callbacks.onEnd?.(gotResult, gotError);
+        };
         rec.start();
         return rec;
       } catch {
+        this._activeRec = null;
         onError("blocked");
         return null;
       }
     },
     scoreWord(targetWord, transcripts) {
-      const clean = s => s.toLowerCase().replace(/[^a-z\s]/g, "").trim();
-      const parts = clean(targetWord).split(/\s+/).filter(Boolean);
-      const joined = transcripts.map(clean);
-      const exact = joined.some(t => parts.some(p => t.includes(p)));
+      const clean = s => String(s || "").toLowerCase().replace(/[^a-z\s]/g, "").trim();
+      const targetClean = clean(targetWord);
+      const parts = targetClean.split(/\s+/).filter(Boolean);
+      const joined = (transcripts || []).map(clean).filter(Boolean);
+      const exact = joined.some(t =>
+        t === targetClean ||
+        t.includes(targetClean) ||
+        (parts.length > 0 && parts.every(p => t.includes(p)))
+      );
       return {
         matched: exact,
-        heard: transcripts[0] || "",
+        heard: (transcripts && transcripts[0]) || "",
         note: exact
-          ? "Clear pronunciation! Say it once more with strong stress on the capitalised syllable."
-          : "Not quite matched yet. Slow down, break the syllables apart, and try again."
+          ? "Great job! Your pronunciation matched!"
+          : "Try again! Speak a little slower and stress the capitalised syllable."
       };
     }
   };
+  PronunciationProvider.initVoices();
 
   const HAS_KOREAN_RE = /[ㄱ-ㅎㅏ-ㅣ가-힣]/;
 
@@ -2220,6 +2301,9 @@
     step: 1, // 1=pron, 2=sent, 3=ct, 4=sticker
     shadowLocal: [false, false, false, false, false],
     sttFeedback: null,
+    sttListening: false,
+    ttsPlaying: false,
+    ttsStatusMsg: "",
     sentFeedback: null,
     ctSubmitted: false,
     stickerFilter: "all",
@@ -2369,7 +2453,7 @@
     $("meetOpenLink").href = cfg.meetUrl || "https://meet.google.com/calling";
     if ($("vocabTabBtn")) $("vocabTabBtn").textContent = `📚 Word Bank (${W.length})`;
     $("meetEmailDisplay").textContent = cfg.meetEmail || "Tap Edit Link to set";
-    if (document.activeElement !== $("meetEmailInput")) $("meetEmailInput").value = cfg.meetEmail || "";
+    if (document.activeElement !== $("meetEmailInput")) $("meetEmailInput").value = cfg.meetEmail || "Tap Edit Link to set";
     if (document.activeElement !== $("meetUrlInput")) $("meetUrlInput").value = cfg.meetUrl || "https://meet.google.com/calling";
   }
 
@@ -2402,29 +2486,60 @@
 
     let stepBody = "";
     if (step === 1) {
+      const shadowCount = ui.shadowLocal.filter(Boolean).length;
+      const step1Done = shadowCount >= 5;
       stepBody = `
         <div class="step-panel">
+          <div class="tip-box" style="background:rgba(255,255,255,.78);border-color:rgba(124,108,240,.22);">
+            <strong>How to do Step 1:</strong>
+            <div style="margin-top:4px;font-size:12.5px;line-height:1.5;">
+              1. Tap <strong>🔊 Listen</strong> to hear “<strong>${esc(item.word)}</strong>” (turn off iPad Silent Mode / raise volume).<br>
+              ${PronunciationProvider.hasSTT
+                ? `2. Tap <strong>🎤 Speak & Check</strong> → wait until it says <strong>“Listening...”</strong> → say the word clearly.<br>3. Get <strong>5/5 checks</strong> to finish Step 1!`
+                : `2. Say the word aloud 5 times and tap <strong>Read 1–5</strong> below.<br>3. Finish all <strong>5/5 checks</strong>, then go to Step 2!`}
+            </div>
+          </div>
+
           <div class="tts-row">
-            <button class="btn-primary" id="btnTtsNormal" type="button">🔊 Listen</button>
+            <button class="btn-primary" id="btnTtsNormal" type="button">${ui.ttsPlaying ? "🔊 Playing..." : "🔊 Listen"}</button>
             ${PronunciationProvider.hasSTT
-              ? `<button class="btn-mint" id="btnMicCheck" type="button">🎤 Speak & Check</button>`
+              ? (ui.sttListening
+                  ? `<button class="btn-peach" id="btnMicStop" type="button">⏹ Stop Listening</button>`
+                  : `<button class="btn-mint" id="btnMicCheck" type="button">🎤 Speak & Check</button>`)
               : ""}
           </div>
           ${!PronunciationProvider.hasTTS ? `<div class="tiny" style="color:var(--peach);">Audio playback is unavailable on this device. Read aloud using the stress guide below.</div>` : ""}
-          ${!PronunciationProvider.hasSTT ? `<div class="tiny">Live microphone recording is disabled in-app. Use the shadowing checklist below to practise aloud.</div>` : ""}
+          ${ui.ttsStatusMsg ? `<div class="tiny" style="color:#b45309;font-weight:600;">${esc(ui.ttsStatusMsg)}</div>` : ""}
+          ${!PronunciationProvider.hasSTT ? `<div class="tiny">Live microphone recording is disabled in-app. Use the checklist below to practise aloud.</div>` : ""}
+
+          ${ui.sttListening ? `
+            <div class="feedback-box" style="background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;">
+              <strong>🔴 Listening now...</strong>
+              <div>Say “<strong>${esc(item.word)}</strong>” clearly into your iPad microphone.</div>
+            </div>` : ""}
+
+          ${(!ui.sttListening && ui.sttFeedback) ? `
+            <div class="feedback-box ${ui.sttFeedback.matched ? "good" : "warn"}">
+              <div style="font-weight:800;font-size:14px;">
+                ${ui.sttFeedback.isError
+                  ? "⚠️ Couldn’t hear clearly"
+                  : ui.sttFeedback.matched
+                    ? "✅ Great job!"
+                    : "🔁 Try again!"}
+              </div>
+              ${ui.sttFeedback.heard ? `<div><strong>Heard:</strong> “${esc(ui.sttFeedback.heard)}” · <strong>Target:</strong> “${esc(item.word)}”</div>` : ""}
+              <div>${esc(ui.sttFeedback.note)}</div>
+            </div>` : ""}
 
           <div class="tip-box">
             <strong>Pronunciation & Stress:</strong> Emphasise the capitalised syllable: <strong>${esc(item.stress)}</strong> · IPA: ${esc(item.ipa)}
           </div>
 
-          ${ui.sttFeedback ? `
-            <div class="feedback-box ${ui.sttFeedback.matched ? "good" : "warn"}">
-              <div><strong>Heard:</strong> “${esc(ui.sttFeedback.heard)}”</div>
-              <div>${esc(ui.sttFeedback.note)}</div>
-            </div>` : ""}
-
           <div>
-            <div class="tiny" style="margin-bottom:6px;font-weight:700;">Shadowing practice (5 repetitions — auto-checks on accurate speech in browser)</div>
+            <div class="row-between" style="margin-bottom:6px;gap:8px;">
+              <div class="tiny" style="font-weight:700;">Progress: <strong>${shadowCount}/5</strong> repetitions</div>
+              <span class="badge ${step1Done ? "b-writing" : "b-service"}">${step1Done ? "✓ Step 1 Complete!" : `${5 - shadowCount} left`}</span>
+            </div>
             <div class="shadow-checks">
               ${[0,1,2,3,4].map(i => `
                 <button class="check-chip ${ui.shadowLocal[i] ? "checked" : ""}" data-shadow="${i}" type="button">
@@ -2433,9 +2548,15 @@
             </div>
           </div>
 
+          ${step1Done ? `
+            <div class="feedback-box good">
+              <strong>🎉 Step 1 Done! (5/5 Complete)</strong>
+              <div>Awesome work saying “${esc(item.word)}”! Tap <strong>Next: Academic Writing →</strong> to continue.</div>
+            </div>` : ""}
+
           <div class="row-between" style="margin-top:4px;">
             <button class="btn-peach" id="btnMarkReview" type="button">Mark for Review</button>
-            <button class="btn-primary" id="btnNextStep2" type="button">Next: Academic Writing →</button>
+            <button class="${step1Done ? "btn-mint" : "btn-primary"}" id="btnNextStep2" type="button">${step1Done ? "✓ Done! Next: Academic Writing →" : "Next: Academic Writing →"}</button>
           </div>
         </div>`;
     } else if (step === 2) {
@@ -2575,22 +2696,63 @@
     bindMissionEvents(item);
   }
 
-  function bindMissionEvents(item) {
-    $("btnQuickSpeak")?.addEventListener("click", () => {
-      if (!PronunciationProvider.speak(item.word, 0.95)) toast("Audio playback is not supported on this device.");
+  function playWordAudio(text, rate = 0.92) {
+    ui.ttsPlaying = true;
+    ui.ttsStatusMsg = "";
+    renderMissionCard();
+    const ok = PronunciationProvider.speak(text, rate, (state, info) => {
+      if (state === "playing") {
+        ui.ttsPlaying = true;
+        ui.ttsStatusMsg = "";
+      } else if (state === "ended") {
+        ui.ttsPlaying = false;
+      } else if (state === "error") {
+        ui.ttsPlaying = false;
+        ui.ttsStatusMsg = info === "not-allowed"
+          ? "Audio was blocked by iPad browser. Tap Listen again with volume turned up."
+          : "No audio came out? Check iPad Silent Mode (bell icon) & volume, then tap Listen again.";
+      }
+      renderMissionCard();
     });
+    if (!ok) {
+      ui.ttsPlaying = false;
+      ui.ttsStatusMsg = "Audio playback is not supported on this device.";
+      renderMissionCard();
+    }
+    // Safety reset in case Safari never fires onend
+    setTimeout(() => {
+      if (ui.ttsPlaying) {
+        ui.ttsPlaying = false;
+        renderMissionCard();
+      }
+    }, 3500);
+  }
+
+  function bindMissionEvents(item) {
+    $("btnQuickSpeak")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
     document.querySelectorAll("[data-step]").forEach(b => {
-      b.addEventListener("click", () => { ui.step = Number(b.dataset.step); renderMissionCard(); });
+      b.addEventListener("click", () => {
+        PronunciationProvider.stopListening();
+        ui.sttListening = false;
+        ui.step = Number(b.dataset.step);
+        renderMissionCard();
+      });
     });
 
     if (ui.step === 1) {
-      $("btnTtsNormal")?.addEventListener("click", () => {
-        if (!PronunciationProvider.speak(item.word, 1.0)) toast("Audio playback is not supported.");
+      $("btnTtsNormal")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
+      $("btnMicStop")?.addEventListener("click", () => {
+        PronunciationProvider.stopListening();
+        ui.sttListening = false;
+        renderMissionCard();
       });
       $("btnMicCheck")?.addEventListener("click", () => {
-        toast("Listening... say the word clearly.");
+        ui.sttListening = true;
+        ui.sttFeedback = null;
+        renderMissionCard();
         PronunciationProvider.recognizeOnce(
           (alts) => {
+            ui.sttListening = false;
             const res = PronunciationProvider.scoreWord(item.word, alts);
             ui.sttFeedback = res;
             if (res.matched) {
@@ -2599,17 +2761,52 @@
                 ui.shadowLocal[nextIdx] = true;
                 const count = ui.shadowLocal.filter(Boolean).length;
                 saveProg(item.id, { shadowCount: count });
+                ui.sttFeedback.note = count === 5
+                  ? "🎉 5/5 complete! Step 1 is done — tap Next: Academic Writing → below!"
+                  : `Great job! Read ${nextIdx + 1} checked (${count}/5). ${5 - count} more to go!`;
                 toast(count === 5
-                  ? "🎉 5/5 accurate pronunciations complete!"
-                  : `✓ Nice! Auto-checked Read ${nextIdx + 1} (${count}/5).`);
+                  ? "🎉 5/5 complete! Step 1 done!"
+                  : `✅ Great job! (${count}/5)`);
               } else {
-                toast("✓ Great job! All 5 repetitions are already checked.");
+                ui.sttFeedback.note = "🎉 Great job! All 5/5 repetitions are already complete!";
               }
             }
             renderMissionCard();
           },
           (err) => {
-            toast(err === "not-allowed" ? "Microphone permission is blocked." : "Speech recognition is unavailable here.");
+            ui.sttListening = false;
+            let msg = "Could not start microphone. Please try again or tap Read 1–5 manually.";
+            if (err === "not-allowed" || err === "service-not-allowed") {
+              msg = "Microphone permission is blocked. Open iPad Settings → Safari → Microphone → Allow, then reload.";
+            } else if (err === "no-speech") {
+              msg = "No speech detected. Tap Speak & Check and say the word closer to the microphone.";
+            } else if (err === "audio-capture") {
+              msg = "No microphone found or another app is using it.";
+            } else if (err === "unsupported") {
+              msg = "Live speech check is not supported here. Tap Read 1–5 after saying it aloud.";
+            }
+            ui.sttFeedback = { matched: false, isError: true, heard: "", note: msg };
+            renderMissionCard();
+          },
+          {
+            onStart: () => {
+              ui.sttListening = true;
+              renderMissionCard();
+            },
+            onEnd: (gotResult, gotError) => {
+              if (ui.sttListening && !gotResult && !gotError) {
+                ui.sttListening = false;
+                ui.sttFeedback = {
+                  matched: false,
+                  isError: true,
+                  heard: "",
+                  note: "Listening stopped without hearing a word. Tap Speak & Check and try again!"
+                };
+                renderMissionCard();
+              } else {
+                ui.sttListening = false;
+              }
+            }
           }
         );
       });
@@ -2738,10 +2935,14 @@
   }
 
   function selectWord(wordId) {
+    PronunciationProvider.stopListening();
     ui.activeWordId = wordId;
     ui.step = 1;
     ui.shadowLocal = [false, false, false, false, false];
     ui.sttFeedback = null;
+    ui.sttListening = false;
+    ui.ttsPlaying = false;
+    ui.ttsStatusMsg = "";
     ui.sentFeedback = null;
     ui.ctSubmitted = false;
     ui.ctFeedback = null;
