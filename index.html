@@ -2194,7 +2194,7 @@
         if (rule.re.test(text) && tips.length < 6) tips.push(rule.fix);
       });
 
-      const academicClean = !styleMap.slice(0, 12).some(r => r.re.test(text));
+      const academicClean = hasWord && words.length >= 6 && !styleMap.slice(0, 12).some(r => r.re.test(text));
       const checks = [
         { ok: hasWord, label: `Target word (${item.word})` },
         { ok: words.length >= 8, label: `Depth: 8+ words (${words.length})` },
@@ -2424,7 +2424,9 @@
     ttsAccent: "",
     ttsStatusMsg: "",
     sentFeedback: null,
+    sentPrev: null,
     ctSubmitted: false,
+    ctPrev: null,
     stickerFilter: "all",
     vocabFilter: "all",
     vocabQuery: "",
@@ -2653,6 +2655,30 @@
     return POS_FULL[k] || pos || "";
   }
 
+  function renderRevisionDiff(prev, curr) {
+    if (!prev || !curr || !prev.checks || !curr.checks) return "";
+    const diff = (curr.score ?? 0) - (prev.score ?? 0);
+    const arrowColor = diff > 0 ? "#065f46" : (diff < 0 ? "#991b1b" : "#374151");
+    const arrowText = diff > 0 ? `+${diff} improved! 🎉` : (diff < 0 ? `${diff}` : "no score change");
+    const improved = [];
+    const slipped = [];
+    curr.checks.forEach((c, idx) => {
+      const pc = prev.checks[idx];
+      if (!pc) return;
+      if (!pc.ok && c.ok) improved.push(c.label.replace(/\s*\(\d+\)\s*$/, ""));
+      else if (pc.ok && !c.ok) slipped.push(c.label.replace(/\s*\(\d+\)\s*$/, ""));
+    });
+    return `
+      <div style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.78);border:1px solid rgba(124,108,240,.22);font-size:12px;display:grid;gap:3px;">
+        <div style="font-weight:800;color:${arrowColor};">
+          📈 Revision Check: ${prev.score ?? 0}/5 → ${curr.score ?? 0}/5 (${arrowText})
+        </div>
+        ${improved.length ? `<div style="color:#065f46;font-weight:700;">✅ Improved: ${esc(improved.join(", "))}</div>` : ""}
+        ${slipped.length ? `<div style="color:#b45309;font-weight:700;">⚠️ Needs attention again: ${esc(slipped.join(", "))}</div>` : ""}
+        ${prev.text ? `<div style="color:#6b7280;font-size:11.5px;">Previous: “${esc(prev.text)}”</div>` : ""}
+      </div>`;
+  }
+
   function renderMissionCard() {
     const item = WORD_MAP[ui.activeWordId] || W[0];
     const u = UNIT_MAP[item.unit];
@@ -2746,9 +2772,10 @@
           </div>
           ${ui.sentFeedback ? `
             <div class="feedback-box ${ui.sentFeedback.score >= 4 ? "good" : "warn"}">
+              ${renderRevisionDiff(ui.sentPrev, ui.sentFeedback)}
               <div class="row-between" style="gap:8px;">
                 <strong>${esc(ui.sentFeedback.summary)}</strong>
-                <span class="badge ${ui.sentFeedback.score >= 5 ? "b-writing" : "b-service"}">${esc(ui.sentFeedback.level)}</span>
+                <span class="badge ${ui.sentFeedback.score >= 5 ? "b-writing" : "b-service"}">${esc(ui.sentFeedback.level)} (${ui.sentFeedback.score ?? 0}/5)</span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;">
                 ${ui.sentFeedback.checks.map(c => `<span class="badge ${c.ok ? "b-writing" : "b-service"}">${c.ok ? "✓" : "·"} ${esc(c.label)}</span>`).join("")}
@@ -2782,6 +2809,7 @@
           <button class="btn-secondary" id="btnCheckCt" type="button">Check My Thinking</button>
           ${ui.ctFeedback ? `
             <div class="feedback-box ${ui.ctFeedback.ok ? "good" : "warn"}">
+              ${renderRevisionDiff(ui.ctPrev, ui.ctFeedback)}
               <div class="row-between" style="gap:8px;">
                 <strong>${esc(ui.ctFeedback.msg)}</strong>
                 ${ui.ctFeedback.level ? `<span class="badge ${ui.ctFeedback.ok ? "b-writing" : "b-service"}">${esc(ui.ctFeedback.level)} (${ui.ctFeedback.score ?? 0}/5)</span>` : ""}
@@ -3121,7 +3149,10 @@
         const val = inp.value.trim();
         if (!val) { toast("Write one English sentence first."); return; }
         saveProg(item.id, { sentence: val });
-        ui.sentFeedback = SentenceEvaluator.evaluate(item, val);
+        if (ui.sentFeedback) ui.sentPrev = { ...ui.sentFeedback };
+        const res = SentenceEvaluator.evaluate(item, val);
+        res.text = val;
+        ui.sentFeedback = res;
         renderMissionCard();
       });
       $("btnBackStep1")?.addEventListener("click", () => { ui.step = 1; renderMissionCard(); });
@@ -3135,6 +3166,8 @@
         const val = ctInp.value.trim();
         if (!val) { toast("Write your answer in English first."); return; }
         const res = SentenceEvaluator.evaluateCT(item, val);
+        res.text = val;
+        if (!res.blocked && ui.ctFeedback && !ui.ctFeedback.blocked) ui.ctPrev = { ...ui.ctFeedback };
         ui.ctFeedback = res;
         if (!res.blocked) saveProg(item.id, { ctText: val });
         else toast("English only, please!");
@@ -3234,8 +3267,10 @@
     ui.ttsPlaying = false;
     ui.ttsStatusMsg = "";
     ui.sentFeedback = null;
+    ui.sentPrev = null;
     ui.ctSubmitted = false;
     ui.ctFeedback = null;
+    ui.ctPrev = null;
     if (ui.tab !== "mission") switchTab("mission");
     else { renderTodayStrip(); renderMissionCard(); }
     window.scrollTo({ top: 0, behavior: "smooth" });
