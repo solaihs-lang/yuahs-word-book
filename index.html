@@ -2412,6 +2412,7 @@
     sttListening: false,
     sttInterim: "",
     sttStage: "",
+    dictationText: "",
     ttsPlaying: false,
     ttsStatusMsg: "",
     sentFeedback: null,
@@ -2598,37 +2599,36 @@
         <div class="step-panel">
           <div class="tip-box" style="background:rgba(255,255,255,.78);border-color:rgba(124,108,240,.22);">
             <strong>How to do Step 1:</strong>
-            <div style="margin-top:4px;font-size:12.5px;line-height:1.5;">
-              1. Tap <strong>🔊 Listen</strong> to hear “<strong>${esc(item.word)}</strong>” (turn off iPad Silent Mode / raise volume).<br>
-              ${PronunciationProvider.hasSTT
-                ? `2. Tap <strong>🎤 Speak & Check</strong> → wait until it says <strong>“Listening...”</strong> → say the word clearly.<br>3. Pass <strong>once</strong> to complete Step 1!`
-                : `2. Say the word aloud and tap <strong>Read 1</strong> below.<br>3. Check it once, then go to Step 2!`}
+            <div style="margin-top:4px;font-size:12.5px;line-height:1.55;">
+              1. Tap <strong>🔊 Listen</strong> to hear “<strong>${esc(item.word)}</strong>”.<br>
+              2. Tap the box below → tap the <strong>🎤 mic key</strong> on your iPad keyboard → say the word aloud.<br>
+              3. Tap <strong>Check</strong> (or press Return) — pass <strong>once</strong> to finish Step 1!
             </div>
           </div>
 
-          <div class="tts-row">
-            ${PronunciationProvider.hasSTT
-              ? (ui.sttListening
-                  ? `<button class="btn-peach" id="btnMicStop" type="button">⏹ Stop Listening</button>`
-                  : `<button class="btn-mint" id="btnMicCheck" type="button">🎤 Speak & Check</button>`)
-              : ""}
+          <div style="display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;">
+            <input
+              id="dictationInput"
+              type="text"
+              lang="en"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="done"
+              value="${esc(ui.dictationText || "")}"
+              placeholder="Tap here & use iPad keyboard 🎤"
+              style="flex:1;min-width:190px;min-height:48px;padding:0 14px;border-radius:14px;border:1.5px solid rgba(124,108,240,.35);background:#fff;font-size:16px;font-weight:600;color:var(--ink,#1f2937);outline:none;"
+            />
+            <button class="btn-mint" id="btnCheckDictation" type="button" style="min-height:48px;padding:0 18px;font-weight:800;">✓ Check</button>
+            ${ui.dictationText ? `<button class="btn-secondary" id="btnClearDictation" type="button" style="min-height:48px;padding:0 12px;">Clear</button>` : ""}
           </div>
           ${ui.ttsStatusMsg ? `<div class="tiny" style="color:#b45309;font-weight:600;">${esc(ui.ttsStatusMsg)}</div>` : ""}
-          ${!PronunciationProvider.hasSTT ? `<div class="tiny">Live microphone recording is disabled in-app. Use the checklist below to practise aloud.</div>` : ""}
 
-          ${ui.sttListening ? `
-            <div class="feedback-box" style="background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;">
-              <strong>🔴 Listening now...</strong>
-              <div>Say “<strong>${esc(item.word)}</strong>” clearly into your iPad microphone.</div>
-              ${ui.sttInterim ? `<div style="margin-top:4px;font-size:12.5px;"><strong>Hearing:</strong> “${esc(ui.sttInterim)}”</div>` : ""}
-              ${ui.sttStage ? `<div style="margin-top:2px;font-size:11px;opacity:.75;">Mic status: ${esc(ui.sttStage)}</div>` : ""}
-            </div>` : ""}
-
-          ${(!ui.sttListening && ui.sttFeedback) ? `
+          ${ui.sttFeedback ? `
             <div class="feedback-box ${ui.sttFeedback.matched ? "good" : "warn"}">
               <div style="font-weight:800;font-size:14px;">
                 ${ui.sttFeedback.isError
-                  ? "⚠️ Couldn’t hear clearly"
+                  ? "⚠️ Please say or type the word"
                   : ui.sttFeedback.matched
                     ? "✅ Great job!"
                     : "🔁 Try again!"}
@@ -2846,89 +2846,45 @@
 
     if (ui.step === 1) {
       $("btnTtsNormal")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
-      $("btnMicStop")?.addEventListener("click", () => {
-        PronunciationProvider.stopListening();
-        ui.sttListening = false;
+      const runDictationCheck = () => {
+        const inp = $("dictationInput");
+        const val = (inp ? inp.value : ui.dictationText || "").trim();
+        ui.dictationText = val;
+        if (!val) {
+          ui.sttFeedback = {
+            matched: false,
+            isError: true,
+            heard: "",
+            note: "Tap the box above, press the 🎤 mic key on your iPad keyboard, and say the word!"
+          };
+          renderMissionCard();
+          return;
+        }
+        const res = PronunciationProvider.scoreWord(item.word, [val]);
+        ui.sttFeedback = res;
+        if (res.matched) {
+          ui.shadowLocal[0] = true;
+          saveProg(item.id, { shadowCount: 1 });
+          ui.sttFeedback.note = "🎉 Great job! Step 1 is done — tap Next: Academic Writing → below!";
+          toast("🎉 Great job! Step 1 done!");
+        }
         renderMissionCard();
+      };
+      $("dictationInput")?.addEventListener("input", (e) => {
+        ui.dictationText = e.target.value;
       });
-      $("btnMicCheck")?.addEventListener("click", () => {
-        ui.sttListening = true;
+      $("dictationInput")?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runDictationCheck();
+        }
+      });
+      $("btnCheckDictation")?.addEventListener("click", runDictationCheck);
+      $("btnClearDictation")?.addEventListener("click", () => {
+        ui.dictationText = "";
         ui.sttFeedback = null;
-        ui.sttInterim = "";
-        ui.sttStage = "starting";
-        PronunciationProvider.recognizeOnce(
-          (alts) => {
-            ui.sttListening = false;
-            ui.sttInterim = "";
-            ui.sttStage = "";
-            const res = PronunciationProvider.scoreWord(item.word, alts);
-            ui.sttFeedback = res;
-            if (res.matched) {
-              if (!ui.shadowLocal[0]) {
-                ui.shadowLocal[0] = true;
-                saveProg(item.id, { shadowCount: 1 });
-                ui.sttFeedback.note = "🎉 Great job! Step 1 is done — tap Next: Academic Writing → below!";
-                toast("🎉 Great job! Step 1 done!");
-              } else {
-                ui.sttFeedback.note = "🎉 Great job! Step 1 is already complete!";
-              }
-            }
-            renderMissionCard();
-          },
-          (err) => {
-            ui.sttListening = false;
-            ui.sttInterim = "";
-            ui.sttStage = "";
-            let msg = `Could not hear clearly (code: ${err}). Please try again or tap Read 1 manually.`;
-            if (err === "not-allowed" || err === "service-not-allowed") {
-              msg = `Microphone permission is blocked (code: ${err}). Open iPad Settings → Safari → Microphone → Allow, then reload.`;
-            } else if (err === "no-speech") {
-              msg = "No speech detected (code: no-speech). Tap Speak & Check and say the word closer to the microphone.";
-            } else if (String(err).startsWith("timeout-8s")) {
-              msg = `No final result after 8s (code: ${err}). Try tapping Speak & Check again, or tap Read 1 manually.`;
-            } else if (err === "audio-capture") {
-              msg = "No microphone found or another app is using it (code: audio-capture).";
-            } else if (err === "unsupported") {
-              msg = "Live speech check is not supported here (code: unsupported). Tap Read 1 after saying it aloud.";
-            }
-            ui.sttFeedback = { matched: false, isError: true, heard: "", note: msg };
-            renderMissionCard();
-          },
-          {
-            onStart: (stage) => {
-              ui.sttListening = true;
-              ui.sttStage = stage || "listening";
-              renderMissionCard();
-            },
-            onStage: (stage) => {
-              if (!ui.sttListening) return;
-              ui.sttStage = stage;
-              renderMissionCard();
-            },
-            onInterim: (txt) => {
-              if (!ui.sttListening) return;
-              ui.sttInterim = txt;
-              renderMissionCard();
-            },
-            onEnd: (gotResult, gotError) => {
-              if (ui.sttListening && !gotResult && !gotError) {
-                ui.sttListening = false;
-                ui.sttInterim = "";
-                ui.sttStage = "";
-                ui.sttFeedback = {
-                  matched: false,
-                  isError: true,
-                  heard: "",
-                  note: "Listening stopped without hearing a word (code: onend-empty). Tap Speak & Check and try again!"
-                };
-                renderMissionCard();
-              } else {
-                ui.sttListening = false;
-              }
-            }
-          }
-        );
         renderMissionCard();
+        $("dictationInput")?.focus();
       });
       document.querySelectorAll("[data-shadow]").forEach(b => {
         b.addEventListener("click", () => {
@@ -3061,6 +3017,7 @@
     ui.shadowLocal = [false];
     ui.sttFeedback = null;
     ui.sttListening = false;
+    ui.dictationText = "";
     ui.ttsPlaying = false;
     ui.ttsStatusMsg = "";
     ui.sentFeedback = null;
