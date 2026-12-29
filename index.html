@@ -1107,7 +1107,6 @@
   <nav class="nav-tabs" role="tablist">
     <button class="nav-tab active" data-tab="calendar" type="button">📅 Calendar</button>
     <button class="nav-tab" data-tab="mission" type="button">✨ Study</button>
-    <button class="nav-tab" data-tab="stickers" type="button">📒 Sticker Book</button>
     <button class="nav-tab" data-tab="vocab" type="button" id="vocabTabBtn">📚 Word Bank (500)</button>
   </nav>
 
@@ -3033,7 +3032,7 @@
               </div>
             </div>
             <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
-              <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:46px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Sticker Book</button>
+              <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:46px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Calendar</button>
             </div>
           </div>`;
       } else {
@@ -3047,7 +3046,7 @@
             </div>
             <div class="row-between" style="margin-top:8px;gap:8px;justify-content:center;flex-wrap:wrap;">
               <button class="btn-primary" id="btnNextWord" type="button">Next Word (${leftCount} left) →</button>
-              <button class="btn-secondary" id="btnGoStickers" type="button">View Sticker Book</button>
+              <button class="btn-secondary" id="btnGoStickers" type="button">View Calendar</button>
             </div>
           </div>`;
       }
@@ -3482,8 +3481,8 @@
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
       $("btnGoStickers")?.addEventListener("click", () => {
-        ui.pickedStickerId = todayStr();
-        switchTab("stickers");
+        ui.calSelectedDate = todayStr();
+        switchTab("calendar");
       });
       $("btnNextWord")?.addEventListener("click", () => {
         const remaining = ui.sessionIds.filter(id => {
@@ -4120,7 +4119,7 @@
   $("btnAllDoneBook")?.addEventListener("click", () => {
     $("allDoneModal").classList.remove("open");
     $("allDoneModal").classList.add("hidden");
-    switchTab("stickers");
+    switchTab("calendar");
   });
   $("btnAllDoneNext")?.addEventListener("click", () => {
     $("allDoneModal").classList.remove("open");
