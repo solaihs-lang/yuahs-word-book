@@ -4094,6 +4094,7 @@
     if (!modal) return;
     $("allDoneEmoji").textContent = skinEmoji || "🌟";
     modal.classList.remove("hidden");
+    modal.classList.add("open");
   }
   $("btnBannerClose")?.addEventListener("click", () => {
     $("stickerDoneBanner")?.classList.add("hidden");
@@ -4117,10 +4118,12 @@
     }
   });
   $("btnAllDoneBook")?.addEventListener("click", () => {
+    $("allDoneModal").classList.remove("open");
     $("allDoneModal").classList.add("hidden");
     switchTab("stickers");
   });
   $("btnAllDoneNext")?.addEventListener("click", () => {
+    $("allDoneModal").classList.remove("open");
     $("allDoneModal").classList.add("hidden");
     const last = StorageAdapter.get("y6_last_completed_session", null);
     if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate) {
@@ -4143,7 +4146,9 @@
     const valid = wordIds.map(id => WORD_MAP[id]).filter(Boolean);
     if (!valid.length) { if (onPass) onPass(); return; }
     gateState = { words: valid, idx: 0, phase: "meaning", onPass, feedback: "", ok: false };
-    $("warmupGateModal").classList.remove("hidden");
+    const m = $("warmupGateModal");
+    m.classList.remove("hidden");
+    m.classList.add("open");
     renderWarmupGate();
   }
   function renderWarmupGate() {
@@ -4191,6 +4196,7 @@
           if (gateState.idx + 1 >= gateState.words.length) {
             const last = StorageAdapter.get("y6_last_completed_session", null) || {};
             StorageAdapter.set("y6_last_completed_session", { ...last, passedGate: true });
+            $("warmupGateModal").classList.remove("open");
             $("warmupGateModal").classList.add("hidden");
             launchConfetti();
             if (gateState.onPass) gateState.onPass();
@@ -4213,6 +4219,7 @@
     }
   }
   $("btnCloseWarmupGate")?.addEventListener("click", () => {
+    $("warmupGateModal").classList.remove("open");
     $("warmupGateModal").classList.add("hidden");
   });
 
