@@ -1290,6 +1290,35 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- All-Done Celebration Modal -->
+<div class="modal-backdrop hidden" id="allDoneModal">
+  <div class="modal" style="text-align:center;display:grid;gap:12px;">
+    <div id="allDoneEmoji" style="font-size:64px;line-height:1;">🌟</div>
+    <h3 style="margin:0;font-size:22px;font-weight:800;">🎉 Well Done, Yuah!</h3>
+    <div style="font-size:15px;font-weight:700;color:#4f46e5;">All Done for Today! 수고 많았어요!</div>
+    <p class="muted" style="margin:0;line-height:1.5;">You finished every word and added today’s sticker to your Sticker Book. Take a well-deserved break!</p>
+    <div style="display:grid;gap:8px;margin-top:4px;">
+      <button class="btn-mint" id="btnAllDoneBook" type="button" style="min-height:48px;font-weight:800;">View Sticker Book</button>
+      <button class="btn-secondary" id="btnAllDoneNext" type="button" style="min-height:46px;font-weight:700;">Start Next Set (Quick Check First) →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Previous Session Warm-Up Review Gate Modal -->
+<div class="modal-backdrop hidden" id="warmupGateModal">
+  <div class="modal" style="display:grid;gap:10px;">
+    <div class="row-between">
+      <div style="font-weight:800;font-size:16px;">🔒 Previous Session Warm-Up</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge b-writing" id="gateProgress">Word 1 / 5</span>
+        <button class="btn-secondary" id="btnCloseWarmupGate" type="button" style="min-height:30px;padding:0 9px;font-size:12px;">Close</button>
+      </div>
+    </div>
+    <div class="tiny muted">Pass meaning & spelling for the last session’s words to unlock the new set!</div>
+    <div id="gateBody"></div>
+  </div>
+</div>
+
 <script>
 (() => {
   "use strict";
@@ -2955,7 +2984,6 @@
             </div>
             <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
               <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:46px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Sticker Book</button>
-              <button class="btn-secondary" id="btnGoStickers" type="button">Open Sticker Book</button>
             </div>
           </div>`;
       } else {
@@ -3965,34 +3993,5 @@
   })();
 })();
 </script>
-
-<!-- All-Done Celebration Modal -->
-<div class="modal-backdrop hidden" id="allDoneModal">
-  <div class="modal" style="text-align:center;display:grid;gap:12px;">
-    <div id="allDoneEmoji" style="font-size:64px;line-height:1;">🌟</div>
-    <h3 style="margin:0;font-size:22px;font-weight:800;">🎉 Well Done, Yuah!</h3>
-    <div style="font-size:15px;font-weight:700;color:#4f46e5;">All Done for Today! 수고 많았어요!</div>
-    <p class="muted" style="margin:0;line-height:1.5;">You finished every word and added today’s sticker to your Sticker Book. Take a well-deserved break!</p>
-    <div style="display:grid;gap:8px;margin-top:4px;">
-      <button class="btn-mint" id="btnAllDoneBook" type="button" style="min-height:48px;font-weight:800;">View Sticker Book</button>
-      <button class="btn-secondary" id="btnAllDoneNext" type="button" style="min-height:46px;font-weight:700;">Start Next Set (Quick Check First) →</button>
-    </div>
-  </div>
-</div>
-
-<!-- Previous Session Warm-Up Review Gate Modal -->
-<div class="modal-backdrop hidden" id="warmupGateModal">
-  <div class="modal" style="display:grid;gap:10px;">
-    <div class="row-between">
-      <div style="font-weight:800;font-size:16px;">🔒 Previous Session Warm-Up</div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span class="badge b-writing" id="gateProgress">Word 1 / 5</span>
-        <button class="btn-secondary" id="btnCloseWarmupGate" type="button" style="min-height:30px;padding:0 9px;font-size:12px;">Close</button>
-      </div>
-    </div>
-    <div class="tiny muted">Pass meaning & spelling for the last session’s words to unlock the new set!</div>
-    <div id="gateBody"></div>
-  </div>
-</div>
 </body>
 </html>
