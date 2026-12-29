@@ -1973,74 +1973,89 @@
     recognizeOnce(onResult, onError, callbacks = {}) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { onError("unsupported"); return null; }
-      this.stopListening();
+      // Cancel any stale session cleanly, then start SYNCHRONOUSLY inside user tap gesture (iPadOS Safari requirement!)
+      if (this._listenTimer) {
+        clearTimeout(this._listenTimer);
+        this._listenTimer = null;
+      }
+      const prev = this._activeRec;
+      this._activeRec = null;
+      if (prev) {
+        try { prev.onstart = null; prev.onresult = null; prev.onerror = null; prev.onnomatch = null; prev.onend = null; } catch {}
+        try { prev.abort(); } catch {}
+      }
       let settled = false;
       const finish = () => {
         if (this._listenTimer) { clearTimeout(this._listenTimer); this._listenTimer = null; }
       };
-      // Start fresh instance after brief pause so iPadOS releases prior mic session
-      setTimeout(() => {
-        try {
-          const rec = new SR();
-          this._activeRec = rec;
-          let gotResult = false;
-          let gotError = false;
-          rec.lang = "en-US";
-          rec.interimResults = false;
-          rec.maxAlternatives = 5;
-          rec.continuous = false;
-          rec.onstart = () => callbacks.onStart?.();
-          rec.onresult = (e) => {
-            if (settled) return;
-            settled = true;
-            gotResult = true;
-            finish();
-            const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
-            this.stopListening();
-            onResult(alts);
-          };
-          rec.onnomatch = () => {
-            if (settled) return;
-            settled = true;
-            gotError = true;
-            finish();
-            this.stopListening();
-            onError("no-speech");
-          };
-          rec.onerror = (e) => {
-            if (settled) return;
-            settled = true;
-            gotError = true;
-            finish();
-            this.stopListening();
-            onError(e?.error || "error");
-          };
-          rec.onend = () => {
-            finish();
-            if (this._activeRec === rec) this._activeRec = null;
-            if (!settled) {
-              settled = true;
-              callbacks.onEnd?.(gotResult, gotError);
-            }
-          };
-          // Safety auto-stop after 8s so iPad Safari never stays stuck on "Listening now..."
-          this._listenTimer = setTimeout(() => {
-            if (!settled) {
-              settled = true;
-              this.stopListening();
-              onError("no-speech");
-            }
-          }, 8000);
-          rec.start();
-        } catch {
+      try {
+        const rec = new SR();
+        this._activeRec = rec;
+        let gotResult = false;
+        let gotError = false;
+        rec.lang = "en-US";
+        rec.interimResults = false;
+        rec.maxAlternatives = 5;
+        rec.continuous = false;
+        rec.onstart = () => callbacks.onStart?.();
+        rec.onresult = (e) => {
+          if (settled) return;
+          settled = true;
+          gotResult = true;
+          finish();
+          const alts = Array.from(e.results[0] || []).map(a => a.transcript).filter(Boolean);
+          this._activeRec = null;
+          try { rec.onstart = null; rec.onresult = null; rec.onerror = null; rec.onnomatch = null; rec.onend = null; } catch {}
+          try { rec.stop(); } catch {}
+          onResult(alts);
+        };
+        rec.onnomatch = () => {
+          if (settled) return;
+          settled = true;
+          gotError = true;
           finish();
           this._activeRec = null;
+          try { rec.stop(); } catch {}
+          onError("no-speech");
+        };
+        rec.onerror = (e) => {
+          if (settled) return;
+          settled = true;
+          gotError = true;
+          finish();
+          this._activeRec = null;
+          try { rec.stop(); } catch {}
+          onError(e?.error || "error");
+        };
+        rec.onend = () => {
+          finish();
+          if (this._activeRec === rec) this._activeRec = null;
           if (!settled) {
             settled = true;
-            onError("blocked");
+            callbacks.onEnd?.(gotResult, gotError);
           }
+        };
+        this._listenTimer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            this._activeRec = null;
+            try { rec.onstart = null; rec.onresult = null; rec.onerror = null; rec.onnomatch = null; rec.onend = null; } catch {}
+            try { rec.abort(); } catch {}
+            onError("no-speech");
+          }
+        }, 8000);
+        // CRITICAL: Synchronous call inside click handler for iPadOS Safari!
+        rec.start();
+        return rec;
+      } catch (err) {
+        finish();
+        this._activeRec = null;
+        if (!settled) {
+          settled = true;
+          onError("blocked");
         }
-      }, 180);
+        return null;
+      }
     },
     scoreWord(targetWord, transcripts) {
       const clean = s => String(s || "").toLowerCase().replace(/[^a-z\s]/g, "").trim();
@@ -2779,7 +2794,6 @@
       $("btnMicCheck")?.addEventListener("click", () => {
         ui.sttListening = true;
         ui.sttFeedback = null;
-        renderMissionCard();
         PronunciationProvider.recognizeOnce(
           (alts) => {
             ui.sttListening = false;
@@ -2839,6 +2853,7 @@
             }
           }
         );
+        renderMissionCard();
       });
       document.querySelectorAll("[data-shadow]").forEach(b => {
         b.addEventListener("click", () => {
