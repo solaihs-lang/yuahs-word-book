@@ -1930,6 +1930,7 @@
       // ALWAYS release active mic first so iPadOS Safari unmutes playback
       this.stopListening();
       try { if (this._audio) { this._audio.pause(); this._audio.currentTime = 0; } } catch {}
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 
       const cleanWord = encodeURIComponent(String(text || "").trim());
       const mp3Url = `https://dict.youdao.com/dictvoice?audio=${cleanWord}&type=2`;
@@ -1988,13 +1989,14 @@
         onError("unsupported");
         return null;
       }
-      // Pause any MP3 playback cleanly so iPadOS releases playback session
+      // Pause any MP3 playback and switch iPadOS Safari AudioSession cleanly to play-and-record
       try {
         if (this._audio) {
           this._audio.pause();
           this._audio.currentTime = 0;
         }
       } catch {}
+      try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
       if (this._listenTimer) {
         clearTimeout(this._listenTimer);
         this._listenTimer = null;
@@ -2006,6 +2008,7 @@
         let gotResult = false;
         let gotError = false;
         let latestAlts = [];
+        let stage = "starting";
         const finish = () => {
           if (this._listenTimer) { clearTimeout(this._listenTimer); this._listenTimer = null; }
         };
@@ -2014,13 +2017,18 @@
         rec.maxAlternatives = 5;
         rec.interimResults = true;
 
-        rec.onstart = () => callbacks.onStart?.();
+        rec.onstart = () => { stage = "listening"; callbacks.onStart?.(stage); };
+        rec.onaudiostart = () => { stage = "audio-live"; callbacks.onStage?.(stage); };
+        rec.onspeechstart = () => { stage = "hearing-voice"; callbacks.onStage?.(stage); };
         rec.onresult = (e) => {
           if (settled) return;
           const res = e.results[e.results.length - 1];
           if (!res) return;
           const alts = Array.from(res).map(a => a.transcript).filter(Boolean);
-          if (alts.length) latestAlts = alts;
+          if (alts.length) {
+            latestAlts = alts;
+            callbacks.onInterim?.(alts[0]);
+          }
           if (res.isFinal && alts.length) {
             settled = true;
             gotResult = true;
@@ -2052,6 +2060,7 @@
           gotError = true;
           finish();
           this._activeRec = null;
+          if (e?.error === "network" || e?.error === "aborted") this._rec = null;
           onError(e?.error || "error");
         };
         rec.onend = () => {
@@ -2075,8 +2084,10 @@
             if (latestAlts.length) {
               onResult(latestAlts);
             } else {
+              // Timed-out recognizer is stuck in WebKit: abort and discard it so next tap gets a fresh one
               try { rec.abort(); } catch {}
-              onError("timeout-8s");
+              this._rec = null;
+              onError("timeout-8s:" + stage);
             }
           }
         }, 8000);
@@ -2399,6 +2410,8 @@
     shadowLocal: [false],
     sttFeedback: null,
     sttListening: false,
+    sttInterim: "",
+    sttStage: "",
     ttsPlaying: false,
     ttsStatusMsg: "",
     sentFeedback: null,
@@ -2607,6 +2620,8 @@
             <div class="feedback-box" style="background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;">
               <strong>🔴 Listening now...</strong>
               <div>Say “<strong>${esc(item.word)}</strong>” clearly into your iPad microphone.</div>
+              ${ui.sttInterim ? `<div style="margin-top:4px;font-size:12.5px;"><strong>Hearing:</strong> “${esc(ui.sttInterim)}”</div>` : ""}
+              ${ui.sttStage ? `<div style="margin-top:2px;font-size:11px;opacity:.75;">Mic status: ${esc(ui.sttStage)}</div>` : ""}
             </div>` : ""}
 
           ${(!ui.sttListening && ui.sttFeedback) ? `
@@ -2839,9 +2854,13 @@
       $("btnMicCheck")?.addEventListener("click", () => {
         ui.sttListening = true;
         ui.sttFeedback = null;
+        ui.sttInterim = "";
+        ui.sttStage = "starting";
         PronunciationProvider.recognizeOnce(
           (alts) => {
             ui.sttListening = false;
+            ui.sttInterim = "";
+            ui.sttStage = "";
             const res = PronunciationProvider.scoreWord(item.word, alts);
             ui.sttFeedback = res;
             if (res.matched) {
@@ -2858,11 +2877,15 @@
           },
           (err) => {
             ui.sttListening = false;
-            let msg = `Could not start microphone (code: ${err}). Please try again or tap Read 1 manually.`;
+            ui.sttInterim = "";
+            ui.sttStage = "";
+            let msg = `Could not hear clearly (code: ${err}). Please try again or tap Read 1 manually.`;
             if (err === "not-allowed" || err === "service-not-allowed") {
               msg = `Microphone permission is blocked (code: ${err}). Open iPad Settings → Safari → Microphone → Allow, then reload.`;
             } else if (err === "no-speech") {
               msg = "No speech detected (code: no-speech). Tap Speak & Check and say the word closer to the microphone.";
+            } else if (String(err).startsWith("timeout-8s")) {
+              msg = `No final result after 8s (code: ${err}). Try tapping Speak & Check again, or tap Read 1 manually.`;
             } else if (err === "audio-capture") {
               msg = "No microphone found or another app is using it (code: audio-capture).";
             } else if (err === "unsupported") {
@@ -2872,13 +2895,26 @@
             renderMissionCard();
           },
           {
-            onStart: () => {
+            onStart: (stage) => {
               ui.sttListening = true;
+              ui.sttStage = stage || "listening";
+              renderMissionCard();
+            },
+            onStage: (stage) => {
+              if (!ui.sttListening) return;
+              ui.sttStage = stage;
+              renderMissionCard();
+            },
+            onInterim: (txt) => {
+              if (!ui.sttListening) return;
+              ui.sttInterim = txt;
               renderMissionCard();
             },
             onEnd: (gotResult, gotError) => {
               if (ui.sttListening && !gotResult && !gotError) {
                 ui.sttListening = false;
+                ui.sttInterim = "";
+                ui.sttStage = "";
                 ui.sttFeedback = {
                   matched: false,
                   isError: true,
