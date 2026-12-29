@@ -1926,14 +1926,15 @@
         return false;
       }
     },
-    speak(text, rate = 0.92, onStatus) {
+    speak(text, rate = 0.92, onStatus, accent = "us") {
       // ALWAYS release active mic first so iPadOS Safari unmutes playback
       this.stopListening();
       try { if (this._audio) { this._audio.pause(); this._audio.currentTime = 0; } } catch {}
       try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 
       const cleanWord = encodeURIComponent(String(text || "").trim());
-      const mp3Url = `https://dict.youdao.com/dictvoice?audio=${cleanWord}&type=2`;
+      const youdaoType = accent === "uk" ? 1 : 2; // 1=UK, 2=US
+      const mp3Url = `https://dict.youdao.com/dictvoice?audio=${cleanWord}&type=${youdaoType}`;
       try {
         const audio = new Audio(mp3Url);
         audio.setAttribute("playsinline", "true");
@@ -2414,6 +2415,7 @@
     sttStage: "",
     dictationText: "",
     ttsPlaying: false,
+    ttsAccent: "",
     ttsStatusMsg: "",
     sentFeedback: null,
     ctSubmitted: false,
@@ -2579,6 +2581,50 @@
     }).join("");
   }
 
+  const US_UK_IPA = {
+    "glacier": { us: "/ˈɡleɪ.ʃər/ (GLAY-sher)", uk: "/ˈɡlæs.i.ə/ (GLAS-ee-uh)" },
+    "data": { us: "/ˈdeɪ.tə/ (DAY-tuh)", uk: "/ˈdeɪ.tə · ˈdɑː.tə/ (DAY-tuh / DAH-tuh)" },
+    "research": { us: "/ˈriː.sɜːrtʃ/ (REE-surch)", uk: "/rɪˈsɜːtʃ/ (ri-SURCH)" },
+    "nuance": { us: "/ˈnuː.ɑːns/ (NOO-ahns)", uk: "/ˈnjuː.ɑːns/ (NYOO-ahns)" },
+    "numerator": { us: "/ˈnuː.mə.reɪ.tər/ (NOO-muh-ray-ter)", uk: "/ˈnjuː.mə.reɪ.tə/ (NYOO-muh-ray-tuh)" },
+    "donate": { us: "/ˈdoʊ.neɪt/ (DOH-nayt)", uk: "/dəʊˈneɪt/ (duh-NAYT)" },
+    "apparatus": { us: "/ˌæp.əˈræt.əs/ (ap-uh-RAT-uhs)", uk: "/ˌæp.əˈreɪ.təs/ (ap-uh-RAY-tuhs)" },
+    "vast": { us: "/væst/ (VAST)", uk: "/vɑːst/ (VAHST)" },
+    "formula": { us: "/ˈfɔːr.mjə.lə/ (FOR-myuh-luh)", uk: "/ˈfɔː.mjʊ.lə/ (FAW-myoo-luh)" },
+    "component": { us: "/kəmˈpoʊ.nənt/", uk: "/kəmˈpəʊ.nənt/" },
+    "opaque": { us: "/oʊˈpeɪk/ (oh-PAYK)", uk: "/əʊˈpeɪk/ (uh-PAYK)" },
+    "tutor": { us: "/ˈtuː.tər/ (TOO-ter)", uk: "/ˈtjuː.tə/ (TYOO-tuh)" },
+    "substitute": { us: "/ˈsʌb.stə.tuːt/ (SUB-stuh-toot)", uk: "/ˈsʌb.stɪ.tjuːt/ (SUB-stih-tyoot)" },
+    "translucent": { us: "/trænsˈluː.sənt/", uk: "/trænzˈluː.sənt/" },
+    "transmit": { us: "/trænsˈmɪt/", uk: "/trænzˈmɪt/" },
+    "resilience": { us: "/rɪˈzɪl.jəns/", uk: "/rɪˈzɪl.i.əns/" },
+    "generalisation": { us: "/ˌdʒen.ər.əl.əˈzeɪ.ʃən/ (-ization)", uk: "/ˌdʒen.ər.ə.laɪˈzeɪ.ʃən/ (-isation)" },
+    "latitude": { us: "/ˈlæt.ə.tuːd/ (-tood)", uk: "/ˈlæt.ɪ.tjuːd/ (-tyood)" },
+    "longitude": { us: "/ˈlɑːn.dʒə.tuːd/ (LAHN-juh-tood)", uk: "/ˈlɒn.dʒɪ.tjuːd/ (LON-jih-tyood)" },
+    "plot": { us: "/plɑːt/ (PLAHT)", uk: "/plɒt/ (PLOT)" },
+    "probability": { us: "/ˌprɑː.bəˈbɪl.ə.ti/ (prah-buh-BIL-)", uk: "/ˌprɒb.əˈbɪl.ɪ.ti/ (prob-uh-BIL-)" },
+    "positive": { us: "/ˈpɑː.zə.tɪv/ (PAH-zuh-tiv)", uk: "/ˈpɒz.ə.tɪv/ (POZ-uh-tiv)" },
+    "tolerance": { us: "/ˈtɑː.lər.əns/ (TAH-ler-uhns)", uk: "/ˈtɒl.ər.əns/ (TOL-er-uhns)" },
+    "volume": { us: "/ˈvɑːl.juːm/ (VAHL-yoom)", uk: "/ˈvɒl.juːm/ (VOL-yoom)" },
+    "polygon": { us: "/ˈpɑː.li.ɡɑːn/ (PAH-lee-gahn)", uk: "/ˈpɒl.ɪ.ɡɒn/ (POL-ih-gon)" },
+    "orphanage": { us: "/ˈɔːr.fən.ɪdʒ/ (OR-fuh-nij)", uk: "/ˈɔː.fən.ɪdʒ/ (AW-fuh-nij)" },
+    "courage": { us: "/ˈkɜːr.ɪdʒ/ (KUR-ij)", uk: "/ˈkʌr.ɪdʒ/ (KURR-ij)" },
+    "mourn": { us: "/mɔːrn/ (MORN)", uk: "/mɔːn/ (MAWN)" },
+    "ghetto": { us: "/ˈɡet.oʊ/", uk: "/ˈɡet.əʊ/" },
+    "propaganda": { us: "/ˌprɑː.pəˈɡæn.də/ (prah-puh-GAN-duh)", uk: "/ˌprɒp.əˈɡæn.də/ (prop-uh-GAN-duh)" },
+    "holocaust": { us: "/ˈhoʊ.lə.kɔːst · ˈhɑː.lə.kɔːst/", uk: "/ˈhɒl.ə.kɔːst/" },
+    "survey": { us: "/ˈsɜːr.veɪ/ (SUR-vay)", uk: "/ˈsɜː.veɪ/ (SUH-vay)" },
+    "alethiometer": { us: "/əˌliː.θiˈɑː.mə.tər/", uk: "/əˌliː.θiˈɒm.ɪ.tə/" },
+    "onomatopoeia": { us: "/ˌɑː.nəˌmæt.əˈpiː.ə/", uk: "/ˌɒn.əˌmæt.əˈpiː.ə/" },
+    "dialogue": { us: "/ˈdaɪ.ə.lɑːɡ/", uk: "/ˈdaɪ.ə.lɒɡ/" },
+    "charity": { us: "/ˈtʃer.ə.ti/ (CHAIR-uh-tee)", uk: "/ˈtʃær.ɪ.ti/ (CHARR-ih-tee)" },
+    "barbed wire": { us: "/bɑːrbd ˈwaɪr/", uk: "/bɑːbd ˈwaɪə/" },
+    "soldier": { us: "/ˈsoʊl.dʒər/", uk: "/ˈsəʊl.dʒə/" }
+  };
+  function getAccentDiff(word) {
+    return US_UK_IPA[String(word || "").trim().toLowerCase()] || null;
+  }
+
   function renderMissionCard() {
     const item = WORD_MAP[ui.activeWordId] || W[0];
     const u = UNIT_MAP[item.unit];
@@ -2600,7 +2646,7 @@
           <div class="tip-box" style="background:rgba(255,255,255,.78);border-color:rgba(124,108,240,.22);">
             <strong>How to do Step 1:</strong>
             <div style="margin-top:4px;font-size:12.5px;line-height:1.55;">
-              1. Tap <strong>🔊 Listen</strong> to hear “<strong>${esc(item.word)}</strong>”.<br>
+              1. Tap <strong>🇺🇸 US</strong> or <strong>🇬🇧 UK</strong> to hear “<strong>${esc(item.word)}</strong>”.<br>
               2. Tap the box below → tap the <strong>🎤 mic key</strong> on your iPad keyboard → say the word aloud.<br>
               3. Tap <strong>Check</strong> (or press Return) — pass <strong>once</strong> to finish Step 1!
             </div>
@@ -2639,6 +2685,15 @@
 
           <div class="tip-box">
             <strong>Pronunciation & Stress:</strong> Emphasise the capitalised syllable: <strong>${esc(item.stress)}</strong> · IPA: ${esc(item.ipa)}
+            ${(() => {
+              const d = getAccentDiff(item.word);
+              return d
+                ? `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(124,108,240,.22);font-size:12.5px;line-height:1.5;">
+                     <div>🇺🇸 <strong>US:</strong> ${esc(d.us)}</div>
+                     <div>🇬🇧 <strong>UK:</strong> ${esc(d.uk)}</div>
+                   </div>`
+                : "";
+            })()}
           </div>
 
           <div>
@@ -2758,21 +2813,28 @@
         </div>`;
     }
 
+    const accentDiff = getAccentDiff(item.word);
     $("missionCard").innerHTML = `
-      <div class="mission-header">
-        <div>
+      <div class="mission-header" style="align-items:flex-start;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:170px;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <span class="badge ${u.cls}">${u.emoji} ${esc(u.label)}</span>
             ${p.stickerEarned ? `<span class="badge b-writing">✓ Earned</span>` : ""}
+            ${accentDiff ? `<span class="badge" style="background:#fef3c7;color:#92400e;">US ≠ UK</span>` : ""}
           </div>
           <div class="hero-word">${esc(item.word)}</div>
           <div class="phonetic-line">
             <span>${esc(item.pos)}</span>
-            <span>${esc(item.ipa)}</span>
+            ${accentDiff
+              ? `<span>🇺🇸 ${esc(accentDiff.us)}</span><span>🇬🇧 ${esc(accentDiff.uk)}</span>`
+              : `<span>${esc(item.ipa)}</span>`}
             <span class="stress-pill">${esc(item.stress)}</span>
           </div>
         </div>
-        <button class="btn-primary" id="btnQuickSpeak" type="button" style="min-height:44px;padding:0 16px;white-space:nowrap;flex-shrink:0;" aria-label="Listen">${ui.ttsPlaying ? "🔊 Playing..." : "🔊 Listen"}</button>
+        <div style="display:flex;gap:6px;flex-shrink:0;align-items:center;">
+          <button class="${ui.ttsPlaying && ui.ttsAccent === "us" ? "btn-mint" : "btn-primary"}" id="btnQuickSpeakUS" type="button" style="min-height:44px;padding:0 12px;white-space:nowrap;" aria-label="Listen US">${ui.ttsPlaying && ui.ttsAccent === "us" ? "🔊 ..." : "🇺🇸 US"}</button>
+          <button class="${ui.ttsPlaying && ui.ttsAccent === "uk" ? "btn-mint" : "btn-secondary"}" id="btnQuickSpeakUK" type="button" style="min-height:44px;padding:0 12px;white-space:nowrap;" aria-label="Listen UK">${ui.ttsPlaying && ui.ttsAccent === "uk" ? "🔊 ..." : "🇬🇧 UK"}</button>
+        </div>
       </div>
 
       <div class="def-box">
@@ -2801,26 +2863,31 @@
     bindMissionEvents(item);
   }
 
-  function playWordAudio(text, rate = 0.92) {
+  function playWordAudio(text, rate = 0.92, accent = "us") {
     ui.ttsPlaying = true;
+    ui.ttsAccent = accent;
     ui.ttsStatusMsg = "";
     renderMissionCard();
     const ok = PronunciationProvider.speak(text, rate, (state, info) => {
       if (state === "playing") {
         ui.ttsPlaying = true;
+        ui.ttsAccent = accent;
         ui.ttsStatusMsg = "";
       } else if (state === "ended") {
         ui.ttsPlaying = false;
+        ui.ttsAccent = "";
       } else if (state === "error") {
         ui.ttsPlaying = false;
+        ui.ttsAccent = "";
         ui.ttsStatusMsg = info === "not-allowed"
-          ? "Audio was blocked by iPad browser. Tap Listen again with volume turned up."
-          : "No audio came out? Check iPad Silent Mode (bell icon) & volume, then tap Listen again.";
+          ? "Audio was blocked by iPad browser. Tap US/UK again with volume turned up."
+          : "No audio came out? Check iPad Silent Mode (bell icon) & volume, then tap US/UK again.";
       }
       renderMissionCard();
-    });
+    }, accent);
     if (!ok) {
       ui.ttsPlaying = false;
+      ui.ttsAccent = "";
       ui.ttsStatusMsg = "Audio playback is not supported on this device.";
       renderMissionCard();
     }
@@ -2828,13 +2895,15 @@
     setTimeout(() => {
       if (ui.ttsPlaying) {
         ui.ttsPlaying = false;
+        ui.ttsAccent = "";
         renderMissionCard();
       }
     }, 3500);
   }
 
   function bindMissionEvents(item) {
-    $("btnQuickSpeak")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
+    $("btnQuickSpeakUS")?.addEventListener("click", () => playWordAudio(item.word, 0.92, "us"));
+    $("btnQuickSpeakUK")?.addEventListener("click", () => playWordAudio(item.word, 0.92, "uk"));
     document.querySelectorAll("[data-step]").forEach(b => {
       b.addEventListener("click", () => {
         PronunciationProvider.stopListening();
