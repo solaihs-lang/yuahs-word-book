@@ -2922,12 +2922,18 @@
       _mediaStream = stream;
       _recChunks = [];
       let opts = {};
-      if (MediaRecorder.isTypeSupported) {
+      if (typeof MediaRecorder.isTypeSupported === "function") {
         if (MediaRecorder.isTypeSupported("audio/mp4")) opts = { mimeType: "audio/mp4" };
         else if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) opts = { mimeType: "audio/webm;codecs=opus" };
         else if (MediaRecorder.isTypeSupported("audio/webm")) opts = { mimeType: "audio/webm" };
       }
-      const mr = new MediaRecorder(stream, opts);
+      let mr;
+      try {
+        mr = opts.mimeType ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
+      } catch {
+        mr = new MediaRecorder(stream);
+        opts = {};
+      }
       _mediaRecorder = mr;
       mr.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) _recChunks.push(e.data);
@@ -2943,11 +2949,17 @@
           const mime = mr.mimeType || opts.mimeType || "audio/mp4";
           const blob = new Blob(_recChunks, { type: mime });
           ui.recAudioUrl = URL.createObjectURL(blob);
+        } else {
+          ui.recError = "No audio data captured. Please try speaking closer and tap Stop after 1–2 seconds.";
         }
         renderMissionCard();
       };
-      // Flush audio chunks every 250ms so iPadOS Safari never drops earlier frames on retry!
-      mr.start(250);
+      try {
+        // Flush audio chunks every 250ms when supported by this Safari version
+        mr.start(250);
+      } catch {
+        mr.start();
+      }
       ui.recActive = true;
       _recTick = setInterval(() => {
         ui.recSeconds += 1;
@@ -2957,10 +2969,13 @@
       }, 1000);
       renderMissionCard();
     } catch (err) {
+      try { if (_mediaStream) { _mediaStream.getTracks().forEach(t => t.stop()); _mediaStream = null; } } catch {}
+      _mediaRecorder = null;
       ui.recActive = false;
+      const detail = err ? `${err.name || "Error"}: ${err.message || ""}` : "unknown";
       ui.recError = (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"))
         ? "Microphone access blocked. Open iPad Settings → Safari → Microphone → Allow."
-        : "Could not access microphone here. Try reloading in Safari.";
+        : `Could not start recording (${detail}). Try reloading in Safari.`;
       renderMissionCard();
     }
   }
