@@ -2646,42 +2646,11 @@
           <div class="tip-box" style="background:rgba(255,255,255,.78);border-color:rgba(124,108,240,.22);">
             <strong>How to do Step 1:</strong>
             <div style="margin-top:4px;font-size:12.5px;line-height:1.55;">
-              1. Tap <strong>🇺🇸 US</strong> or <strong>🇬🇧 UK</strong> to hear “<strong>${esc(item.word)}</strong>”.<br>
-              2. Tap the box below → tap the <strong>🎤 mic key</strong> on your iPad keyboard → say the word aloud.<br>
-              3. Tap <strong>Check</strong> (or press Return) — pass <strong>once</strong> to finish Step 1!
+              1. Tap <strong>🇺🇸 US</strong> or <strong>🇬🇧 UK</strong> above and listen to “<strong>${esc(item.word)}</strong>”.<br>
+              2. Say the word aloud once, then tap <strong>✅ I said it!</strong> below.
             </div>
           </div>
-
-          <div style="display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;">
-            <input
-              id="dictationInput"
-              type="text"
-              lang="en"
-              autocapitalize="none"
-              autocorrect="off"
-              spellcheck="false"
-              enterkeyhint="done"
-              value="${esc(ui.dictationText || "")}"
-              placeholder="Tap here & use iPad keyboard 🎤"
-              style="flex:1;min-width:190px;min-height:48px;padding:0 14px;border-radius:14px;border:1.5px solid rgba(124,108,240,.35);background:#fff;font-size:16px;font-weight:600;color:var(--ink,#1f2937);outline:none;"
-            />
-            <button class="btn-mint" id="btnCheckDictation" type="button" style="min-height:48px;padding:0 18px;font-weight:800;">✓ Check</button>
-            ${ui.dictationText ? `<button class="btn-secondary" id="btnClearDictation" type="button" style="min-height:48px;padding:0 12px;">Clear</button>` : ""}
-          </div>
           ${ui.ttsStatusMsg ? `<div class="tiny" style="color:#b45309;font-weight:600;">${esc(ui.ttsStatusMsg)}</div>` : ""}
-
-          ${ui.sttFeedback ? `
-            <div class="feedback-box ${ui.sttFeedback.matched ? "good" : "warn"}">
-              <div style="font-weight:800;font-size:14px;">
-                ${ui.sttFeedback.isError
-                  ? "⚠️ Please say or type the word"
-                  : ui.sttFeedback.matched
-                    ? "✅ Great job!"
-                    : "🔁 Try again!"}
-              </div>
-              ${ui.sttFeedback.heard ? `<div><strong>Heard:</strong> “${esc(ui.sttFeedback.heard)}” · <strong>Target:</strong> “${esc(item.word)}”</div>` : ""}
-              <div>${esc(ui.sttFeedback.note)}</div>
-            </div>` : ""}
 
           <div class="tip-box">
             <strong>Pronunciation & Stress:</strong> Emphasise the capitalised syllable: <strong>${esc(item.stress)}</strong> · IPA: ${esc(item.ipa)}
@@ -2696,17 +2665,9 @@
             })()}
           </div>
 
-          <div>
-            <div class="row-between" style="margin-bottom:6px;gap:8px;">
-              <div class="tiny" style="font-weight:700;">Check: <strong>${shadowCount}/1</strong></div>
-              <span class="badge ${step1Done ? "b-writing" : "b-service"}">${step1Done ? "✓ Step 1 Complete!" : "Not checked yet"}</span>
-            </div>
-            <div class="shadow-checks">
-              <button class="check-chip ${ui.shadowLocal[0] ? "checked" : ""}" data-shadow="0" type="button">
-                ${ui.shadowLocal[0] ? "✓" : "○"} Read 1
-              </button>
-            </div>
-          </div>
+          <button class="${step1Done ? "btn-mint" : "btn-primary"}" data-shadow="0" type="button" style="width:100%;min-height:52px;font-size:16px;font-weight:800;border-radius:16px;">
+            ${step1Done ? "✓ Done! I said it!" : "✅ I said it!"}
+          </button>
 
           ${step1Done ? `
             <div class="feedback-box good">
@@ -2915,52 +2876,13 @@
 
     if (ui.step === 1) {
       $("btnTtsNormal")?.addEventListener("click", () => playWordAudio(item.word, 0.92));
-      const runDictationCheck = () => {
-        const inp = $("dictationInput");
-        const val = (inp ? inp.value : ui.dictationText || "").trim();
-        ui.dictationText = val;
-        if (!val) {
-          ui.sttFeedback = {
-            matched: false,
-            isError: true,
-            heard: "",
-            note: "Tap the box above, press the 🎤 mic key on your iPad keyboard, and say the word!"
-          };
-          renderMissionCard();
-          return;
-        }
-        const res = PronunciationProvider.scoreWord(item.word, [val]);
-        ui.sttFeedback = res;
-        if (res.matched) {
-          ui.shadowLocal[0] = true;
-          saveProg(item.id, { shadowCount: 1 });
-          ui.sttFeedback.note = "🎉 Great job! Step 1 is done — tap Next: Academic Writing → below!";
-          toast("🎉 Great job! Step 1 done!");
-        }
-        renderMissionCard();
-      };
-      $("dictationInput")?.addEventListener("input", (e) => {
-        ui.dictationText = e.target.value;
-      });
-      $("dictationInput")?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          runDictationCheck();
-        }
-      });
-      $("btnCheckDictation")?.addEventListener("click", runDictationCheck);
-      $("btnClearDictation")?.addEventListener("click", () => {
-        ui.dictationText = "";
-        ui.sttFeedback = null;
-        renderMissionCard();
-        $("dictationInput")?.focus();
-      });
       document.querySelectorAll("[data-shadow]").forEach(b => {
         b.addEventListener("click", () => {
           const i = Number(b.dataset.shadow);
           ui.shadowLocal[i] = !ui.shadowLocal[i];
           const count = ui.shadowLocal.filter(Boolean).length;
           saveProg(item.id, { shadowCount: count });
+          if (count >= 1) toast("🎉 Step 1 done!");
           renderMissionCard();
         });
       });
