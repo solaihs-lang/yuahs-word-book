@@ -1105,7 +1105,8 @@
 
   <!-- View Tabs -->
   <nav class="nav-tabs" role="tablist">
-    <button class="nav-tab active" data-tab="mission" type="button">✨ Today's Mission</button>
+    <button class="nav-tab active" data-tab="calendar" type="button">📅 Calendar</button>
+    <button class="nav-tab" data-tab="mission" type="button">✨ Study</button>
     <button class="nav-tab" data-tab="stickers" type="button">📒 Sticker Book</button>
     <button class="nav-tab" data-tab="vocab" type="button" id="vocabTabBtn">📚 Word Bank (500)</button>
   </nav>
@@ -1114,8 +1115,53 @@
   <div class="split-grid">
     <!-- Left / Main -->
     <main class="main-col">
+      <!-- TAB: CALENDAR HOME -->
+      <div id="tab-calendar">
+        <section class="card hidden" id="calendarDoneBanner" style="background:linear-gradient(135deg,#eef2ff,#ecfdf5);border:2px solid rgba(16,185,129,.35);margin-bottom:12px;">
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+            <div style="display:flex;gap:10px;align-items:center;min-width:220px;flex:1;">
+              <div id="calendarDoneEmoji" style="font-size:40px;line-height:1;">🌟</div>
+              <div>
+                <div style="font-size:17px;font-weight:800;color:#065f46;">🎉 Well Done, Yuah! All Done for Today!</div>
+                <div style="font-size:13px;color:#374151;">Your sticker is placed on today’s calendar! 수고 많았어요. What would you like to do next?</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnCalBannerNext" type="button" style="min-height:42px;padding:0 14px;font-weight:800;">Start Next Session →</button>
+              <button class="btn-secondary" id="btnCalBannerClose" type="button" style="min-height:42px;padding:0 14px;font-weight:700;">Close for Today</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" style="background:linear-gradient(135deg,#f5f3ff,#fdf2f8);border:1.5px solid rgba(124,108,240,.22);margin-bottom:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:12px;font-weight:800;color:#6d28d9;letter-spacing:.02em;" id="calHeroDate">Today</div>
+              <div style="font-size:19px;font-weight:800;margin-top:2px;" id="calHeroTitle">Ready for today’s words?</div>
+              <div class="tiny muted" id="calHeroSub" style="margin-top:2px;">Complete 5 words to earn a sticker on your calendar!</div>
+            </div>
+            <button class="btn-primary" id="btnCalStartStudy" type="button" style="min-height:48px;padding:0 22px;font-size:15.5px;font-weight:800;border-radius:14px;">🚀 Start Today’s Study</button>
+          </div>
+        </section>
+
+        <section class="card" style="margin-bottom:12px;">
+          <div class="row-between" style="margin-bottom:10px;align-items:center;">
+            <button class="btn-secondary" id="btnCalPrev" type="button" style="min-height:36px;padding:0 12px;font-weight:700;">← Prev</button>
+            <div style="font-size:17px;font-weight:800;" id="calMonthLabel">December 2026</div>
+            <button class="btn-secondary" id="btnCalNext" type="button" style="min-height:36px;padding:0 12px;font-weight:700;">Next →</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:11.5px;font-weight:800;color:#6b7280;margin-bottom:6px;">
+            <div style="color:#ef4444;">Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div style="color:#3b82f6;">Sat</div>
+          </div>
+          <div id="calGrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;"></div>
+          <div class="tiny muted" style="margin-top:10px;text-align:center;">Tap any date with a sticker or dot to review what you studied that day!</div>
+        </section>
+
+        <section class="card hidden" id="calendarDayDetail"></section>
+      </div>
+
       <!-- TAB: MISSION -->
-      <div id="tab-mission">
+      <div id="tab-mission" class="hidden">
         <section class="card">
           <div class="card-title-row">
             <div>
@@ -2503,7 +2549,11 @@
   }
 
   let ui = {
-    tab: "mission",
+    tab: "calendar",
+    calYear: new Date().getFullYear(),
+    calMonth: new Date().getMonth(),
+    calSelectedDate: todayStr(),
+    calEditingSticker: false,
     sessionIds: [],
     activeWordId: null,
     step: 1, // 1=pron, 2=sent, 3=ct, 4=sticker
@@ -3408,6 +3458,9 @@
         const skin = ui.pendingDaySkin || getDayEmoji(d);
         addCompletedDay(d);
         StorageAdapter.set("y6_day_skin_" + d, skin);
+        const existingHist = StorageAdapter.get("y6_history_" + d, []);
+        const mergedHist = Array.from(new Set([...(Array.isArray(existingHist) ? existingHist : []), ...ui.sessionIds]));
+        StorageAdapter.set("y6_history_" + d, mergedHist);
         StorageAdapter.set("y6_last_completed_session", {
           date: d,
           words: [...ui.sessionIds],
@@ -3415,12 +3468,15 @@
           passedGate: false
         });
         ui.pickedStickerId = d;
+        ui.calSelectedDate = d;
+        ui.calYear = Number(d.slice(0, 4));
+        ui.calMonth = Number(d.slice(5, 7)) - 1;
         launchConfetti();
         renderAll();
-        switchTab("stickers");
-        const banner = $("stickerDoneBanner");
+        switchTab("calendar");
+        const banner = $("calendarDoneBanner");
         if (banner) {
-          $("stickerDoneEmoji").textContent = skin;
+          $("calendarDoneEmoji").textContent = skin;
           banner.classList.remove("hidden");
         }
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3713,9 +3769,11 @@
   function switchTab(tab) {
     ui.tab = tab;
     document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-    ["mission", "stickers", "vocab"].forEach(t => {
-      $("tab-" + t).classList.toggle("hidden", t !== tab);
+    ["calendar", "mission", "stickers", "vocab"].forEach(t => {
+      const el = $("tab-" + t);
+      if (el) el.classList.toggle("hidden", t !== tab);
     });
+    if (tab === "calendar") renderCalendarTab();
     if (tab === "stickers") renderStickersTab();
     if (tab === "vocab") renderVocabTab();
     if (tab === "mission") { renderTodayStrip(); renderMissionCard(); }
@@ -3725,9 +3783,191 @@
     renderHeader();
     renderTodayStrip();
     renderMissionCard();
+    if (ui.tab === "calendar") renderCalendarTab();
     if (ui.tab === "stickers") renderStickersTab();
     if (ui.tab === "vocab") renderVocabTab();
   }
+
+  /* ---------- Calendar Home + Study History ---------- */
+  function getWordsForDate(dateStr) {
+    const savedHist = StorageAdapter.get("y6_history_" + dateStr, null);
+    if (Array.isArray(savedHist) && savedHist.length) {
+      return savedHist.map(id => WORD_MAP[id]).filter(Boolean);
+    }
+    const sess = StorageAdapter.get("y6_session_" + dateStr, null);
+    if (Array.isArray(sess) && sess.length) {
+      const doneOnes = sess.map(id => WORD_MAP[id]).filter(w => w && getProg(w.id).done);
+      if (doneOnes.length) return doneOnes;
+    }
+    return W.filter(w => {
+      const p = getProg(w.id);
+      return p.updatedAt === dateStr && (p.done || p.stickerEarned || (p.shadowCount || 0) >= 1 || p.sentence || p.ctText);
+    });
+  }
+
+  function fmtDateNice(dateStr) {
+    if (!dateStr) return "";
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" });
+  }
+
+  function renderCalendarTab() {
+    const today = todayStr();
+    const completedDays = getCompletedDays();
+    const todayDone = completedDays.includes(today);
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    const needsGate = !!(last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate);
+    const todayWordsDone = ui.sessionIds.filter(id => getProg(id).done).length;
+
+    $("calHeroDate").textContent = fmtDateNice(today);
+    if (todayDone) {
+      $("calHeroTitle").textContent = `${getDayEmoji(today)} Today’s sticker is collected!`;
+      $("calHeroSub").textContent = needsGate
+        ? "Want to practice more? Pass a quick review of your last set to unlock a new one."
+        : "Great effort today! Tap Start to continue practicing.";
+      $("btnCalStartStudy").textContent = "✨ Start Next Session →";
+    } else if (todayWordsDone > 0) {
+      $("calHeroTitle").textContent = `${todayWordsDone}/${ui.sessionIds.length} words finished today!`;
+      $("calHeroSub").textContent = `Finish ${Math.max(0, ui.sessionIds.length - todayWordsDone)} more to earn today’s sticker on the calendar.`;
+      $("btnCalStartStudy").textContent = "🚀 Continue Today’s Study";
+    } else {
+      $("calHeroTitle").textContent = "Ready for today’s words?";
+      $("calHeroSub").textContent = needsGate
+        ? "Quick Warm-Up Check on your last session first, then unlock 5 new words!"
+        : "Complete 5 words to earn a sticker on your calendar!";
+      $("btnCalStartStudy").textContent = "🚀 Start Today’s Study";
+    }
+
+    const y = ui.calYear;
+    const m = ui.calMonth;
+    $("calMonthLabel").textContent = new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    const firstDow = new Date(y, m, 1).getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDow; i++) cells.push(`<div style="min-height:60px;"></div>`);
+    for (let day = 1; day <= daysInMonth; day++) {
+      const ds = `${y}-${String(m + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const isToday = ds === today;
+      const isSel = ds === ui.calSelectedDate;
+      const hasSticker = completedDays.includes(ds);
+      const dayWords = hasSticker ? [] : getWordsForDate(ds);
+      const sticker = hasSticker ? getDayEmoji(ds) : "";
+      const bg = isSel ? "#ede9fe" : (hasSticker ? "#f0fdf4" : "#f8fafc");
+      const border = isSel ? "2px solid #7c6cf0" : (isToday ? "2px solid #10b981" : "1px solid rgba(15,23,42,.08)");
+      cells.push(`
+        <button data-cal-date="${ds}" type="button" style="min-height:62px;border-radius:14px;border:${border};background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px;cursor:pointer;">
+          <span style="font-size:12px;font-weight:${isToday || isSel ? "800" : "600"};color:${isToday ? "#047857" : "#334155"};">${day}</span>
+          ${hasSticker
+            ? `<span style="font-size:24px;line-height:1.1;">${esc(sticker)}</span>`
+            : (dayWords.length ? `<span style="width:7px;height:7px;border-radius:50%;background:#7c6cf0;display:inline-block;"></span>` : `<span style="height:22px;"></span>`)}
+        </button>`);
+    }
+    $("calGrid").innerHTML = cells.join("");
+    $("calGrid").querySelectorAll("[data-cal-date]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        ui.calSelectedDate = btn.dataset.calDate;
+        ui.calEditingSticker = false;
+        renderCalendarTab();
+      });
+    });
+
+    const detail = $("calendarDayDetail");
+    const sel = ui.calSelectedDate;
+    const selSticker = completedDays.includes(sel) ? getDayEmoji(sel) : "";
+    const words = getWordsForDate(sel);
+    if (!sel || (!selSticker && words.length === 0)) {
+      detail.classList.add("hidden");
+      return;
+    }
+    detail.classList.remove("hidden");
+    detail.innerHTML = `
+      <div class="row-between" style="align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="font-size:34px;line-height:1;">${selSticker ? esc(selSticker) : "📝"}</div>
+          <div>
+            <div style="font-size:16px;font-weight:800;">${esc(fmtDateNice(sel))}</div>
+            <div class="tiny muted">${selSticker ? "Sticker Earned · " : ""}${words.length} word${words.length === 1 ? "" : "s"} studied</div>
+          </div>
+        </div>
+        ${selSticker ? `<button class="btn-secondary" id="btnToggleCalStickerEdit" type="button" style="min-height:34px;padding:0 12px;font-size:12px;">${ui.calEditingSticker ? "Done" : "Change Sticker"}</button>` : ""}
+      </div>
+      ${ui.calEditingSticker && selSticker ? `
+        <div class="sticker-skin-grid" style="grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:12px;">
+          ${PRETTY_STICKERS.map(ch => `<button class="sticker-skin-btn ${selSticker === ch ? "active" : ""}" data-cal-skin="${esc(ch)}" type="button">${esc(ch)}</button>`).join("")}
+        </div>` : ""}
+      <div style="display:grid;gap:8px;">
+        ${words.length ? words.map(w => {
+          const wp = getProg(w.id);
+          return `
+            <div style="padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid rgba(15,23,42,.08);display:grid;gap:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong style="font-size:15px;">${esc(w.word)}</strong>
+                  <span class="badge" style="background:#eef2ff;color:#3730a3;font-size:11px;">${esc(formatPos(w.pos))}</span>
+                  <span class="tiny muted">${esc(w.ko)}</span>
+                </div>
+                <button class="btn-secondary" data-cal-open-word="${esc(w.id)}" type="button" style="min-height:28px;padding:0 9px;font-size:11.5px;">Review Word</button>
+              </div>
+              ${wp.sentence ? `<div style="font-size:12.5px;color:#334155;"><strong>Writing:</strong> ${esc(wp.sentence)}</div>` : ""}
+              ${wp.ctText ? `<div style="font-size:12.5px;color:#334155;"><strong>Thinking:</strong> ${esc(wp.ctText)}</div>` : ""}
+            </div>`;
+        }).join("") : `<div class="tiny muted">No detailed word records saved for this date.</div>`}
+      </div>`;
+    $("btnToggleCalStickerEdit")?.addEventListener("click", () => {
+      ui.calEditingSticker = !ui.calEditingSticker;
+      renderCalendarTab();
+    });
+    detail.querySelectorAll("[data-cal-skin]").forEach(b => {
+      b.addEventListener("click", () => {
+        StorageAdapter.set("y6_day_skin_" + sel, b.dataset.calSkin);
+        toast(`${b.dataset.calSkin} Sticker updated!`);
+        renderHeader();
+        renderCalendarTab();
+      });
+    });
+    detail.querySelectorAll("[data-cal-open-word]").forEach(b => {
+      b.addEventListener("click", () => selectWord(b.dataset.calOpenWord));
+    });
+  }
+
+  $("btnCalPrev")?.addEventListener("click", () => {
+    ui.calMonth -= 1;
+    if (ui.calMonth < 0) { ui.calMonth = 11; ui.calYear -= 1; }
+    renderCalendarTab();
+  });
+  $("btnCalNext")?.addEventListener("click", () => {
+    ui.calMonth += 1;
+    if (ui.calMonth > 11) { ui.calMonth = 0; ui.calYear += 1; }
+    renderCalendarTab();
+  });
+
+  function startStudyFromCalendar() {
+    $("calendarDoneBanner")?.classList.add("hidden");
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate) {
+      openWarmupGate(last.words, () => {
+        buildSessionSet(true);
+        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+        switchTab("mission");
+        renderAll();
+        toast("🎉 Great memory! New word set unlocked!");
+      });
+      return;
+    }
+    if (getCompletedDays().includes(todayStr())) {
+      buildSessionSet(true);
+      ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+    }
+    switchTab("mission");
+    renderAll();
+  }
+  $("btnCalStartStudy")?.addEventListener("click", startStudyFromCalendar);
+  $("btnCalBannerNext")?.addEventListener("click", startStudyFromCalendar);
+  $("btnCalBannerClose")?.addEventListener("click", () => {
+    $("calendarDoneBanner")?.classList.add("hidden");
+    toast("Great work today! See you next time! 🌟");
+  });
 
   /* =========================================================
      5. GLOBAL EVENTS
@@ -3976,21 +4216,10 @@
     $("warmupGateModal").classList.add("hidden");
   });
 
-  // Boot
+  // Boot straight onto the Calendar Home screen
   buildSessionSet(false);
+  switchTab("calendar");
   renderAll();
-  // Auto-prompt warm-up gate when opening on a new day after a completed session
-  (() => {
-    const last = StorageAdapter.get("y6_last_completed_session", null);
-    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate && last.date !== todayStr()) {
-      openWarmupGate(last.words, () => {
-        buildSessionSet(true);
-        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
-        renderAll();
-        toast("🎉 Warm-up passed! Ready for today's words!");
-      });
-    }
-  })();
 })();
 </script>
 </body>
