@@ -3365,10 +3365,16 @@
         const skin = ui.pendingDaySkin || getDayEmoji(d);
         addCompletedDay(d);
         StorageAdapter.set("y6_day_skin_" + d, skin);
+        StorageAdapter.set("y6_last_completed_session", {
+          date: d,
+          words: [...ui.sessionIds],
+          sticker: skin,
+          passedGate: false
+        });
         ui.pickedStickerId = d;
-        toast(`${skin} Added to your Sticker Book for ${d}!`);
+        launchConfetti();
         renderAll();
-        switchTab("stickers");
+        openAllDoneModal(skin);
       });
       $("btnGoStickers")?.addEventListener("click", () => {
         ui.pickedStickerId = todayStr();
@@ -3697,8 +3703,18 @@
   });
 
   $("btnShuffleSet").addEventListener("click", () => {
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate) {
+      openWarmupGate(last.words, () => {
+        buildSessionSet(true);
+        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+        renderAll();
+        toast("🎉 Great memory! New word set unlocked!");
+      });
+      return;
+    }
     buildSessionSet(true);
-    ui.step = 1; ui.shadowLocal = [false];
+    ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
     renderAll();
     toast("New word set ready!");
   });
@@ -3783,10 +3799,158 @@
     toast("All progress and stickers reset.");
   });
 
+  /* ---------- All-Done Celebration + Warm-Up Review Gate ---------- */
+  function openAllDoneModal(skinEmoji) {
+    const modal = $("allDoneModal");
+    if (!modal) return;
+    $("allDoneEmoji").textContent = skinEmoji || "🌟";
+    modal.classList.remove("hidden");
+  }
+  $("btnAllDoneBook")?.addEventListener("click", () => {
+    $("allDoneModal").classList.add("hidden");
+    switchTab("stickers");
+  });
+  $("btnAllDoneNext")?.addEventListener("click", () => {
+    $("allDoneModal").classList.add("hidden");
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate) {
+      openWarmupGate(last.words, () => {
+        buildSessionSet(true);
+        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+        switchTab("mission");
+        renderAll();
+        toast("🎉 Great memory! New word set unlocked!");
+      });
+    } else {
+      buildSessionSet(true);
+      switchTab("mission");
+      renderAll();
+    }
+  });
+
+  let gateState = { words: [], idx: 0, phase: "meaning", onPass: null, feedback: "", ok: false };
+  function openWarmupGate(wordIds, onPass) {
+    const valid = wordIds.map(id => WORD_MAP[id]).filter(Boolean);
+    if (!valid.length) { if (onPass) onPass(); return; }
+    gateState = { words: valid, idx: 0, phase: "meaning", onPass, feedback: "", ok: false };
+    $("warmupGateModal").classList.remove("hidden");
+    renderWarmupGate();
+  }
+  function renderWarmupGate() {
+    const w = gateState.words[gateState.idx];
+    const total = gateState.words.length;
+    $("gateProgress").textContent = `Word ${gateState.idx + 1} / ${total}`;
+    const body = $("gateBody");
+    if (gateState.phase === "meaning") {
+      const distractors = shuffleArr(W.filter(x => x.id !== w.id)).slice(0, 3).map(x => x.ko);
+      const options = shuffleArr([w.ko, ...distractors]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:700;color:#6d28d9;">Step 1 of 2 · Meaning Check</div>
+        <div style="font-size:28px;font-weight:800;margin:4px 0 10px;">${esc(w.word)}</div>
+        <div class="muted" style="margin-bottom:10px;">Pick the correct Korean meaning to continue:</div>
+        <div style="display:grid;gap:8px;">
+          ${options.map(opt => `<button class="btn-secondary" data-gate-opt="${esc(opt)}" type="button" style="text-align:left;min-height:46px;padding:8px 14px;font-weight:600;">${esc(opt)}</button>`).join("")}
+        </div>
+        ${gateState.feedback ? `<div class="feedback-box ${gateState.ok ? "good" : "warn"}" style="margin-top:10px;">${esc(gateState.feedback)}</div>` : ""}`;
+      body.querySelectorAll("[data-gate-opt]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (btn.dataset.gateOpt === w.ko) {
+            gateState.phase = "spelling";
+            gateState.feedback = "✓ Correct meaning! Now type the English spelling.";
+            gateState.ok = true;
+          } else {
+            gateState.feedback = `Not quite — try again! (Hint: ${w.pos || "word"})`;
+            gateState.ok = false;
+          }
+          renderWarmupGate();
+        });
+      });
+    } else {
+      const hint = `${w.word.charAt(0)}${"_".repeat(Math.max(1, w.word.length - 1))} (${w.word.length} letters)`;
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:700;color:#059669;">Step 2 of 2 · Spelling Check</div>
+        <div style="font-size:18px;font-weight:700;margin:6px 0 4px;">${esc(w.ko)}</div>
+        <div class="tiny muted" style="margin-bottom:10px;">Hint: ${esc(hint)}</div>
+        <input id="gateSpellInput" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type the English word..." style="width:100%;min-height:48px;border-radius:12px;border:1.5px solid #cbd5e1;padding:0 12px;font-size:17px;font-weight:700;" />
+        <button class="btn-primary" id="btnGateCheckSpell" type="button" style="width:100%;min-height:46px;margin-top:10px;font-weight:800;">Check Spelling</button>
+        ${gateState.feedback ? `<div class="feedback-box ${gateState.ok ? "good" : "warn"}" style="margin-top:10px;">${esc(gateState.feedback)}</div>` : ""}`;
+      const inp = $("gateSpellInput");
+      const check = () => {
+        const val = (inp.value || "").trim().toLowerCase();
+        if (val === w.word.toLowerCase()) {
+          if (gateState.idx + 1 >= gateState.words.length) {
+            const last = StorageAdapter.get("y6_last_completed_session", null) || {};
+            StorageAdapter.set("y6_last_completed_session", { ...last, passedGate: true });
+            $("warmupGateModal").classList.add("hidden");
+            launchConfetti();
+            if (gateState.onPass) gateState.onPass();
+          } else {
+            gateState.idx += 1;
+            gateState.phase = "meaning";
+            gateState.feedback = `✓ Great spelling! Next word (${gateState.idx + 1}/${gateState.words.length}).`;
+            gateState.ok = true;
+            renderWarmupGate();
+          }
+        } else {
+          gateState.feedback = `Close! Try again. (Starts with "${w.word.charAt(0)}", ${w.word.length} letters)`;
+          gateState.ok = false;
+          renderWarmupGate();
+        }
+      };
+      $("btnGateCheckSpell")?.addEventListener("click", check);
+      inp?.addEventListener("keydown", (e) => { if (e.key === "Enter") check(); });
+      setTimeout(() => inp?.focus(), 60);
+    }
+  }
+  $("btnCloseWarmupGate")?.addEventListener("click", () => {
+    $("warmupGateModal").classList.add("hidden");
+  });
+
   // Boot
   buildSessionSet(false);
   renderAll();
+  // Auto-prompt warm-up gate when opening on a new day after a completed session
+  (() => {
+    const last = StorageAdapter.get("y6_last_completed_session", null);
+    if (last && Array.isArray(last.words) && last.words.length > 0 && !last.passedGate && last.date !== todayStr()) {
+      openWarmupGate(last.words, () => {
+        buildSessionSet(true);
+        ui.step = 1; ui.shadowLocal = [(getProg(ui.activeWordId).shadowCount || 0) >= 1];
+        renderAll();
+        toast("🎉 Warm-up passed! Ready for today's words!");
+      });
+    }
+  })();
 })();
 </script>
+
+<!-- All-Done Celebration Modal -->
+<div class="modal-backdrop hidden" id="allDoneModal">
+  <div class="modal" style="text-align:center;display:grid;gap:12px;">
+    <div id="allDoneEmoji" style="font-size:64px;line-height:1;">🌟</div>
+    <h3 style="margin:0;font-size:22px;font-weight:800;">🎉 Well Done, Yuah!</h3>
+    <div style="font-size:15px;font-weight:700;color:#4f46e5;">All Done for Today! 수고 많았어요!</div>
+    <p class="muted" style="margin:0;line-height:1.5;">You finished every word and added today’s sticker to your Sticker Book. Take a well-deserved break!</p>
+    <div style="display:grid;gap:8px;margin-top:4px;">
+      <button class="btn-mint" id="btnAllDoneBook" type="button" style="min-height:48px;font-weight:800;">View Sticker Book</button>
+      <button class="btn-secondary" id="btnAllDoneNext" type="button" style="min-height:46px;font-weight:700;">Start Next Set (Quick Check First) →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Previous Session Warm-Up Review Gate Modal -->
+<div class="modal-backdrop hidden" id="warmupGateModal">
+  <div class="modal" style="display:grid;gap:10px;">
+    <div class="row-between">
+      <div style="font-weight:800;font-size:16px;">🔒 Previous Session Warm-Up</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge b-writing" id="gateProgress">Word 1 / 5</span>
+        <button class="btn-secondary" id="btnCloseWarmupGate" type="button" style="min-height:30px;padding:0 9px;font-size:12px;">Close</button>
+      </div>
+    </div>
+    <div class="tiny muted">Pass meaning & spelling for the last session’s words to unlock the new set!</div>
+    <div id="gateBody"></div>
+  </div>
+</div>
 </body>
 </html>
