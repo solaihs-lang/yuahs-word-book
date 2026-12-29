@@ -1263,12 +1263,12 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="field">
-          <label for="setWaDad">Daddy WhatsApp (digits, e.g. 821012345678)</label>
-          <input type="tel" id="setWaDad" placeholder="Optional">
+          <label for="setWaDad">Daddy iMessage (phone or Apple ID)</label>
+          <input type="text" id="setWaDad" placeholder="e.g. +821012345678">
         </div>
         <div class="field">
-          <label for="setWaMom">Mommy WhatsApp (digits, e.g. 821012345678)</label>
-          <input type="tel" id="setWaMom" placeholder="Optional">
+          <label for="setWaMom">Mommy iMessage (phone or Apple ID)</label>
+          <input type="text" id="setWaMom" placeholder="e.g. +821012345678">
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
@@ -2436,8 +2436,8 @@
       reward25: StorageAdapter.get("y6_cfg_r25", "25 days done! Movie night or favorite meal"),
       reward50: StorageAdapter.get("y6_cfg_r50", "Halfway (250 words)! Book, game, or weekend outing"),
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
-      waDad: String(StorageAdapter.get("y6_cfg_wa_dad", "")).replace(/\D/g, ""),
-      waMom: String(StorageAdapter.get("y6_cfg_wa_mom", "")).replace(/\D/g, ""),
+      waDad: String(StorageAdapter.get("y6_cfg_wa_dad", "")).trim(),
+      waMom: String(StorageAdapter.get("y6_cfg_wa_mom", "")).trim(),
       pin: String(StorageAdapter.get("y6_cfg_pin", "1234")),
       memo: StorageAdapter.get("y6_cfg_memo", "")
     };
@@ -3987,10 +3987,11 @@
   }
   function openWhatsAppShare(dateStr, who) {
     const cfg = getCfg();
-    const num = who === "dad" ? cfg.waDad : who === "mom" ? cfg.waMom : (cfg.waDad || cfg.waMom || "");
+    const target = who === "dad" ? cfg.waDad : who === "mom" ? cfg.waMom : (cfg.waDad || cfg.waMom || "");
     const text = encodeURIComponent(buildWhatsAppReport(dateStr));
-    const url = num ? `https://wa.me/${num}?text=${text}` : `https://wa.me/?text=${text}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    // iPadOS / iOS Messages (iMessage) URI uses "&body="
+    const url = target ? `sms:${encodeURIComponent(target)}&body=${text}` : `sms:&body=${text}`;
+    window.location.href = url;
   }
   $("btnCalBannerWa")?.addEventListener("click", () => openWhatsAppShare(todayStr(), "auto"));
 
@@ -4075,8 +4076,8 @@
     StorageAdapter.set("y6_cfg_r25", $("setReward25").value.trim() || "25-sticker reward");
     StorageAdapter.set("y6_cfg_r50", $("setReward50").value.trim() || "50-sticker reward");
     StorageAdapter.set("y6_cfg_r100", $("setReward100").value.trim() || "100-sticker grand reward");
-    if ($("setWaDad")) StorageAdapter.set("y6_cfg_wa_dad", $("setWaDad").value.replace(/\D/g, ""));
-    if ($("setWaMom")) StorageAdapter.set("y6_cfg_wa_mom", $("setWaMom").value.replace(/\D/g, ""));
+    if ($("setWaDad")) StorageAdapter.set("y6_cfg_wa_dad", $("setWaDad").value.trim());
+    if ($("setWaMom")) StorageAdapter.set("y6_cfg_wa_mom", $("setWaMom").value.trim());
     StorageAdapter.set("y6_cfg_daily", Number($("setDailyCount").value));
     StorageAdapter.set("y6_cfg_adv", Number($("setAdvCount").value));
     const np = $("setNewPin").value.trim();
