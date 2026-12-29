@@ -1930,6 +1930,7 @@
       // ALWAYS release active mic first so iPadOS Safari unmutes playback
       this.stopListening();
       try { if (this._audio) { this._audio.pause(); this._audio.currentTime = 0; } } catch {}
+      try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
 
       const cleanWord = encodeURIComponent(String(text || "").trim());
       const youdaoType = accent === "uk" ? 1 : 2; // 1=UK, 2=US
@@ -2913,8 +2914,13 @@
       renderMissionCard();
       return;
     }
-    // Stop any playing MP3/audio first; keep audioSession in auto/play-and-record (do not thrash)
+    // Stop any playing MP3/audio first and explicitly allow capture in iPadOS Safari AudioSession!
     try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
+    try {
+      if (navigator.audioSession) {
+        navigator.audioSession.type = "play-and-record";
+      }
+    } catch {}
     ui.recError = "";
     ui.recSeconds = 0;
     try {
