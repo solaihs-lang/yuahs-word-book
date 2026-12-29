@@ -1930,7 +1930,6 @@
       // ALWAYS release active mic first so iPadOS Safari unmutes playback
       this.stopListening();
       try { if (this._audio) { this._audio.pause(); this._audio.currentTime = 0; } } catch {}
-      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 
       const cleanWord = encodeURIComponent(String(text || "").trim());
       const youdaoType = accent === "uk" ? 1 : 2; // 1=UK, 2=US
@@ -2889,6 +2888,7 @@
   function stopVoiceRecorder(discard = false) {
     if (_recTick) { clearInterval(_recTick); _recTick = null; }
     if (_mediaRecorder && _mediaRecorder.state !== "inactive") {
+      try { if (typeof _mediaRecorder.requestData === "function") _mediaRecorder.requestData(); } catch {}
       try { _mediaRecorder.stop(); } catch {}
     } else if (discard && _mediaStream) {
       try { _mediaStream.getTracks().forEach(t => t.stop()); } catch {}
@@ -2913,9 +2913,8 @@
       renderMissionCard();
       return;
     }
-    // Stop any playing MP3/audio first
+    // Stop any playing MP3/audio first; keep audioSession in auto/play-and-record (do not thrash)
     try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
-    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
     ui.recError = "";
     ui.recSeconds = 0;
     try {
@@ -2939,7 +2938,6 @@
         _mediaStream = null;
         _mediaRecorder = null;
         ui.recActive = false;
-        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
         if (_recChunks.length) {
           if (ui.recAudioUrl) { try { URL.revokeObjectURL(ui.recAudioUrl); } catch {} }
           const mime = mr.mimeType || opts.mimeType || "audio/mp4";
@@ -2948,7 +2946,8 @@
         }
         renderMissionCard();
       };
-      mr.start();
+      // Flush audio chunks every 250ms so iPadOS Safari never drops earlier frames on retry!
+      mr.start(250);
       ui.recActive = true;
       _recTick = setInterval(() => {
         ui.recSeconds += 1;
@@ -2983,7 +2982,6 @@
       $("btnRecStart")?.addEventListener("click", () => startVoiceRecorder());
       $("btnRecStop")?.addEventListener("click", () => stopVoiceRecorder());
       $("btnRecPlay")?.addEventListener("click", () => {
-        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
         const el = $("myVoicePlayer");
         if (el) { el.currentTime = 0; el.play().catch(() => {}); }
       });
