@@ -2416,6 +2416,7 @@
     dictationText: "",
     recActive: false,
     recAudioUrl: "",
+    recSeq: 0,
     recMeta: "",
     recError: "",
     recSeconds: 0,
@@ -2687,7 +2688,7 @@
                 : ""}
             </div>
             ${ui.recActive ? `<div style="font-size:12.5px;color:#991b1b;font-weight:700;">🔴 Recording... Say “${esc(item.word)}” clearly, then tap Stop!</div>` : ""}
-            ${(!ui.recActive && ui.recAudioUrl) ? `<audio id="myVoicePlayer" controls playsinline src="${ui.recAudioUrl}" style="width:100%;height:40px;"></audio>` : ""}
+            ${(!ui.recActive && ui.recAudioUrl) ? `<audio id="myVoicePlayer_${ui.recSeq}" class="my-voice-player" controls playsinline preload="auto" src="${ui.recAudioUrl}" style="width:100%;height:40px;"></audio>` : ""}
             ${(!ui.recActive && ui.recMeta) ? `<div style="font-size:11px;color:#6b7280;font-weight:600;">${esc(ui.recMeta)}</div>` : ""}
             ${ui.recError ? `<div style="font-size:12px;color:#b45309;font-weight:600;">${esc(ui.recError)}</div>` : ""}
           </div>
@@ -2905,7 +2906,6 @@
 
   let _mediaRecorder = null;
   let _mediaStream = null;
-  let _recChunks = [];
   let _recTick = null;
 
   function stopVoiceRecorder(releaseStream = false) {
@@ -2938,13 +2938,17 @@
       renderMissionCard();
       return;
     }
-    // Pause any playing MP3 or previous replay first
+    // Pause any playing MP3 or previous replay and IMMEDIATELY discard old recording so #1 can never replay on #2!
     try { if (PronunciationProvider._audio) { PronunciationProvider._audio.pause(); PronunciationProvider._audio.currentTime = 0; } } catch {}
-    try { const pv = $("myVoicePlayer"); if (pv) { pv.pause(); pv.currentTime = 0; } } catch {}
-    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
-    ui.recError = "";
+    try { const pv = document.querySelector(".my-voice-player"); if (pv) { pv.pause(); pv.currentTime = 0; } } catch {}
+    if (ui.recAudioUrl) {
+      try { URL.revokeObjectURL(ui.recAudioUrl); } catch {}
+      ui.recAudioUrl = "";
+    }
     ui.recMeta = "";
+    ui.recError = "";
     ui.recSeconds = 0;
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
     const startedAt = Date.now();
     try {
       // Reuse live mic stream on retries while staying on the same word (avoids iPadOS Safari 2nd getUserMedia bug!)
@@ -2954,7 +2958,8 @@
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         _mediaStream = stream;
       }
-      _recChunks = [];
+      // Fresh local buffer per MediaRecorder instance (prevents stale chunks leaking between takes!)
+      const chunks = [];
       let opts = {};
       if (typeof MediaRecorder.isTypeSupported === "function") {
         if (MediaRecorder.isTypeSupported("audio/mp4")) opts = { mimeType: "audio/mp4" };
@@ -2970,19 +2975,19 @@
       }
       _mediaRecorder = mr;
       mr.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) _recChunks.push(e.data);
+        if (e.data && e.data.size > 0) chunks.push(e.data);
       };
       mr.onstop = () => {
         if (_recTick) { clearInterval(_recTick); _recTick = null; }
         _mediaRecorder = null;
         ui.recActive = false;
         const durSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-        if (_recChunks.length) {
-          if (ui.recAudioUrl) { try { URL.revokeObjectURL(ui.recAudioUrl); } catch {} }
+        if (chunks.length) {
           const mime = mr.mimeType || opts.mimeType || "audio/mp4";
-          const blob = new Blob(_recChunks, { type: mime });
+          const blob = new Blob(chunks, { type: mime });
+          ui.recSeq += 1; // Force brand-new <audio> element on iPadOS Safari
           ui.recAudioUrl = URL.createObjectURL(blob);
-          ui.recMeta = `Saved: ${durSec}s · ${Math.max(1, Math.round(blob.size / 1024))} KB (${mime.split(";")[0]})`;
+          ui.recMeta = `Take #${ui.recSeq} · ${durSec}s · ${Math.max(1, Math.round(blob.size / 1024))} KB (${mime.split(";")[0]})`;
         } else {
           ui.recError = `No audio data captured after ${durSec}s. Tap Record Again and speak closer.`;
         }
@@ -3030,7 +3035,7 @@
       $("btnRecStart")?.addEventListener("click", () => startVoiceRecorder());
       $("btnRecStop")?.addEventListener("click", () => stopVoiceRecorder());
       $("btnRecPlay")?.addEventListener("click", () => {
-        const el = $("myVoicePlayer");
+        const el = document.querySelector(".my-voice-player");
         if (el) { el.currentTime = 0; el.play().catch(() => {}); }
       });
       document.querySelectorAll("[data-shadow]").forEach(b => {
