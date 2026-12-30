@@ -3587,14 +3587,8 @@
         <div class="step-panel">
           <div class="tip-box" style="background:#f5f3ff;border:1.5px solid rgba(124,108,240,.28);display:grid;gap:10px;">
             <div class="row-between" style="gap:8px;flex-wrap:wrap;align-items:center;">
-              <div style="font-size:15.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Today’s Reading · ${esc(challenge.genre.label)}` : "📖 Today’s Reading"}</div>
+              <div style="font-size:15.5px;font-weight:800;color:#5b21b6;">📖 Today’s Reading</div>
               <span class="badge" style="background:#ede9fe;color:#5b21b6;">${challenge ? `${challenge.words.length} words` : "Reading"}</span>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              ${READING_GENRES.map(g => {
-                const active = challenge && challenge.genre.id === g.id;
-                return `<button class="check-chip" data-rgenre="${esc(g.id)}" type="button" style="min-height:32px;padding:0 11px;font-size:12.5px;${active ? "background:#5b21b6;color:#fff;border-color:#5b21b6;" : ""}">${esc(g.emoji)} ${esc(g.label)}</button>`;
-              }).join("")}
             </div>
             <div style="font-size:19.5px;line-height:1.85;color:#1e293b;background:#fff;padding:16px 18px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
               ${challenge ? challenge.passageHtml : "Add today’s words to generate your reading paragraph."}
