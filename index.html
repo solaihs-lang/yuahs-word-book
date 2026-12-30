@@ -539,23 +539,23 @@
     display: grid;
     gap: 3px;
   }
-  .def-en { font-size: 14px; font-weight: 600; color: var(--ink); }
-  .def-ko { font-size: 13px; color: var(--ink-2); }
-  .def-ex { font-size: 13px; color: var(--accent); font-style: italic; margin-top: 2px; }
+  .def-en { font-size: 16.5px; font-weight: 700; color: var(--ink); line-height: 1.5; }
+  .def-ko { font-size: 15.5px; color: var(--ink-2); line-height: 1.45; }
+  .def-ex { font-size: 15.5px; color: var(--accent); font-style: italic; margin-top: 3px; line-height: 1.5; }
 
   /* 5-Step Stepper */
   .stepper {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 5px;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }
   .step-pill {
-    min-height: 44px;
+    min-height: 50px;
     border-radius: 11px;
-    padding: 5px 2px;
-    font-size: 11px;
-    font-weight: 600;
+    padding: 6px 3px;
+    font-size: 12.5px;
+    font-weight: 700;
     background: var(--surface-soft);
     color: var(--ink-2);
     border: 1.5px solid transparent;
@@ -563,37 +563,72 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    line-height: 1.15;
+    line-height: 1.2;
     text-align: center;
+  }
+  .step-pill .step-num {
+    font-size: 10.5px;
+    letter-spacing: .02em;
+  }
+  .tip-box {
+    font-size: 15px !important;
+    line-height: 1.6 !important;
+  }
+  .feedback-box {
+    font-size: 15px !important;
+    line-height: 1.6 !important;
+  }
+  .tiny {
+    font-size: 13.5px !important;
+    line-height: 1.5 !important;
+  }
+  .field label {
+    font-size: 15.5px !important;
+    line-height: 1.45 !important;
+  }
+  .field textarea {
+    font-size: 16px !important;
+    line-height: 1.55 !important;
   }
   .reading-word-mark {
     background: #ede9fe;
     color: #5b21b6;
     font-weight: 800;
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 6px;
   }
   .reading-q-card {
     background: #fff;
-    border: 1.5px solid rgba(124,108,240,.16);
+    border: 1.5px solid rgba(124,108,240,.18);
     border-radius: 14px;
-    padding: 12px;
+    padding: 14px;
     display: grid;
-    gap: 8px;
+    gap: 9px;
   }
   .reading-opt-btn {
     width: 100%;
     text-align: left;
-    min-height: 42px;
-    border-radius: 10px;
-    padding: 8px 11px;
-    font-size: 13px;
+    min-height: 46px;
+    border-radius: 11px;
+    padding: 10px 13px;
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.45;
     background: #f8fafc;
     color: #1e293b;
-    border: 1.5px solid rgba(15,23,42,.10);
+    border: 1.5px solid rgba(15,23,42,.12);
     cursor: pointer;
+  }
+  .grammar-detail-card {
+    background: #fffbeb;
+    border: 1.5px solid #fcd34d;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: grid;
+    gap: 4px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: #78350f;
   }
   .reading-opt-btn.selected {
     background: #ede9fe;
@@ -2312,37 +2347,115 @@
         { re: /\bso\b/i, fix: "Try replacing casual 'so' with 'therefore', 'consequently', or 'as a result'." }
       ];
 
-      // Friendly Year 6 grammar & spelling checks (Wrong -> Better)
+      // Detailed Year 6 grammar & spelling checks with Korean explanations
       const grammarFixes = [];
+      const grammarDetails = [];
+      const addGrammar = (rule, wrong, whyKo, tipKo, quizKey) => {
+        grammarFixes.push(`${rule}: ${wrong}`);
+        grammarDetails.push({ rule, wrong, whyKo, tipKo, quizKey });
+      };
+
       if (/\bi\b/.test(text)) {
-        grammarFixes.push("Always capitalise the pronoun 'I' (e.g., \"i saw\" → \"I saw\").");
+        addGrammar(
+          "대문자 'I'",
+          '"i" → "I"',
+          "영어에서 '나'를 뜻하는 단어 I는 문장 맨 앞이든 중간이든 항상 대문자로 써야 해요.",
+          "문장을 쓸 때 소문자 i가 보이면 바로 I로 고쳐 주세요.",
+          "cap_i"
+        );
       }
       const dupMatch = text.match(/\b([a-zA-Z]+)\s+\1\b/i);
       if (dupMatch) {
-        grammarFixes.push(`Repeated word "${dupMatch[1]} ${dupMatch[1]}" → keep it just once.`);
+        addGrammar(
+          "단어 중복",
+          `"${dupMatch[1]} ${dupMatch[1]}" → "${dupMatch[1]}"`,
+          `같은 단어 "${dupMatch[1]}"가 연달아 두 번 들어갔어요. 실수로 한 번 더 적으면 문장이 어색해집니다.`,
+          "중복된 단어 하나만 지우고 자연스럽게 다시 읽어 보세요.",
+          "dup_word"
+        );
       }
       if (/\s+[,.!?;:]/.test(text)) {
-        grammarFixes.push("Remove the extra space before punctuation (e.g., \"word .\" → \"word.\").");
+        addGrammar(
+          "문장부호 띄어쓰기",
+          '"word ." → "word."',
+          "마침표(.)·쉼표(,) 같은 문장부호 앞에는 띄어쓰기를 넣지 않고 바로 붙여 써야 해요.",
+          "앞쪽 공백을 지우고, 부호 뒤에만 한 칸 띄어 주세요.",
+          "punct"
+        );
       }
       if (/\s{2,}/.test(text)) {
-        grammarFixes.push("Use only a single space between words.");
+        addGrammar(
+          "이중 띄어쓰기",
+          '"word  word" → "word word"',
+          "단어 사이에 빈칸이 두 번 이상 들어갔어요.",
+          "모든 단어 사이는 한 칸만 띄워 깔끔하게 써 주세요.",
+          "punct"
+        );
       }
       const artA = text.match(/\ba\s+([aeiou][a-z]*)\b/i);
       if (artA && !/^(uni|use|usu|eur|one)/i.test(artA[1])) {
-        grammarFixes.push(`Use "an" before a vowel sound: "a ${artA[1]}" → "an ${artA[1]}".`);
+        addGrammar(
+          "관사 a / an",
+          `"a ${artA[1]}" → "an ${artA[1]}"`,
+          `"${artA[1]}"는 모음 소리(a, e, i, o, u)로 시작해요. 발음하기 편하게 앞에 a 대신 an을 써야 해요.`,
+          "뒤 단어의 첫 '소리'가 아·에·이·오·우(모음)면 an, 자음이면 a를 써 주세요.",
+          "article"
+        );
       }
       const artAn = text.match(/\ban\s+([bcdfghjklmnpqrstvwxyz][a-z]*)\b/i);
       if (artAn && !/^(hour|honest|heir|honor)/i.test(artAn[1])) {
-        grammarFixes.push(`Use "a" before a consonant sound: "an ${artAn[1]}" → "a ${artAn[1]}".`);
+        addGrammar(
+          "관사 a / an",
+          `"an ${artAn[1]}" → "a ${artAn[1]}"`,
+          `"${artAn[1]}"는 자음 소리로 시작하므로 앞에 an이 아니라 a를 써야 해요.`,
+          "첫 소리가 자음이면 a를 선택하세요 (예: a book, a scientist).",
+          "article"
+        );
       }
       if (/\b(he|she|it)\s+(don't|do not|have|go)\b/i.test(text)) {
-        grammarFixes.push("Subject–verb agreement: with he/she/it, use does not / has / goes (e.g., \"she have\" → \"she has\").");
+        addGrammar(
+          "주어-동사 수일치 (3인칭 단수)",
+          '"she have / he go" → "she has / he goes"',
+          "주어가 he / she / it(3인칭 단수)일 때 현재형 동사는 형태가 바뀌어요 (have→has, do→does, go→goes).",
+          "누가(주어)가 한 명·하나인지 먼저 확인하고 동사를 맞춰 주세요.",
+          "sva_sg"
+        );
       }
       if (/\b(i|you|we|they)\s+(doesn't|does not|is|was)\b/i.test(text) && !/\bi\s+was\b/i.test(text)) {
-        grammarFixes.push("Subject–verb agreement: with I/you/we/they, use do not / are / were (e.g., \"they is\" → \"they are\").");
+        addGrammar(
+          "주어-동사 수일치 (복수 / you)",
+          '"they is / we doesn\'t" → "they are / we don\'t"',
+          "주어가 you / we / they일 때는 is·was·does가 아니라 are·were·do를 써야 해요.",
+          "여러 명(we/they)이나 you 뒤에는 are / do / have가 와요!",
+          "sva_pl"
+        );
       }
       if (/\b(he|she|it)\s+(are|were)\b/i.test(text)) {
-        grammarFixes.push("Subject–verb agreement: with he/she/it, use is / was (e.g., \"he are\" → \"he is\").");
+        addGrammar(
+          "주어-동사 수일치 (be동사)",
+          '"he are / it were" → "he is / it was"',
+          "he / she / it은 한 명(하나)을 가리키므로 be동사도 단수형(is / was)을 써야 해요.",
+          "단수 주어에는 is / was, 복수 주어에는 are / were를 기억하세요.",
+          "sva_sg"
+        );
+      }
+      if (!startsCap) {
+        addGrammar(
+          "문장 첫 글자 대문자",
+          "첫 글자 소문자 → 대문자",
+          "영어 문장은 언제나 첫 글자를 대문자로 시작해야 해요.",
+          "문장을 시작할 때 첫 알파벳만 크게 써 주세요.",
+          "cap_start"
+        );
+      }
+      if (!endsPunct) {
+        addGrammar(
+          "문장 끝 마침표",
+          "마침표 없음 → '.' 추가",
+          "문장 끝에 마침표(.), 느낌표(!), 물음표(?) 중 하나가 없으면 문장이 아직 안 끝난 것처럼 보여요.",
+          "평서문이면 끝에 '.'을 꼭 붙여 주세요.",
+          "punct"
+        );
       }
       const typoMap = [
         [/\b(becuase|becouse|beacuse)\b/i, "because"],
@@ -2362,20 +2475,26 @@
       ];
       typoMap.forEach(([re, fix]) => {
         const m = text.match(re);
-        if (m) grammarFixes.push(`Spelling/form: "${m[0]}" → "${fix}".`);
+        if (m) {
+          addGrammar(
+            "철자 · 아카데믹 축약형",
+            `"${m[0]}" → "${fix}"`,
+            `"${m[0]}"는 철자가 틀렸거나, 아카데믹 글쓰기에서는 줄이지 않고 풀어 써야 하는 표현이에요.`,
+            `바른 표현인 "${fix}"로 고쳐서 써 보세요!`,
+            "spelling"
+          );
+        }
       });
 
       const tips = [];
       if (!hasWord) tips.push(`Include the target word "${item.word}" (or a valid form of it).`);
       if (words.length < 8) tips.push(`Expand your sentence (${words.length} words now). Aim for 8–15 words by adding a reason, contrast, or specific detail.`);
-      if (!startsCap) tips.push("Start your sentence with a capital letter.");
-      if (!endsPunct) tips.push("End your sentence with proper punctuation (., !, or ?).");
       if (!hasConnector) tips.push("Link ideas with an academic connective (e.g., although, because, however, therefore, whereas, which).");
       styleMap.forEach(rule => {
         if (rule.re.test(text) && tips.length < 6) tips.push(rule.fix);
       });
 
-      const academicClean = hasWord && words.length >= 6 && grammarFixes.length === 0 && !styleMap.slice(0, 12).some(r => r.re.test(text));
+      const academicClean = hasWord && words.length >= 6 && grammarDetails.length === 0 && !styleMap.slice(0, 12).some(r => r.re.test(text));
       const checks = [
         { ok: hasWord, label: `Target word (${item.word})` },
         { ok: words.length >= 8, label: `Depth: 8+ words (${words.length})` },
@@ -2387,10 +2506,10 @@
       const level = score >= 5 ? "Academic Ready ✨" : score >= 3 ? "Solid Draft" : "Developing";
       let summary = "";
       if (score >= 5) summary = "Strong academic sentence! Clear structure, precise vocabulary, and formal tone.";
-      else if (score >= 3) summary = "Good draft! Apply one or two tips below to raise it to an academic standard.";
-      else summary = "Keep building! Follow the coaching checklist below to revise your sentence.";
+      else if (score >= 3) summary = "Good draft! Check the Korean grammar tips and 3 quick questions below.";
+      else summary = "Keep building! Read the Korean grammar tips and try the 3 practice questions.";
 
-      return { score, level, hasWord, checks, grammarFixes, tips, summary, upgrade: item.upgrade };
+      return { score, level, hasWord, checks, grammarFixes, grammarDetails, tips, summary, upgrade: item.upgrade };
     },
     evaluateCT(item, rawText) {
       const text = (rawText || "").trim();
@@ -2941,6 +3060,73 @@
     return READING_GENRES[Math.abs(dayNum) % READING_GENRES.length];
   }
 
+  /* ---------- Targeted Grammar Mini-Quiz (3 questions) ---------- */
+  const GRAMMAR_QUIZ_BANK = {
+    cap_i: {
+      prompt: "다음 중 대문자 'I' 사용이 올바른 문장은?",
+      opts: ["Yesterday i finished my book.", "Yesterday I finished my book.", "yesterday I finished my book", "Yesterday I finished My Book"],
+      ans: 1,
+      explainKo: "'나'를 뜻하는 대명사 I는 문장 중간에서도 반드시 대문자로 쓰고, 끝에는 마침표(.)를 붙여야 해요."
+    },
+    cap_start: {
+      prompt: "문장 시작 대문자 규칙이 바르게 지켜진 문장은?",
+      opts: ["science helps us explain the world.", "Science helps us explain the world.", "science helps Us explain the world.", "Science helps us explain the world"],
+      ans: 1,
+      explainKo: "영어 문장은 언제나 첫 글자를 대문자로 시작하고 끝에 마침표(.)로 마무리해요."
+    },
+    punct: {
+      prompt: "문장부호 띄어쓰기가 가장 자연스러운 문장은?",
+      opts: ["We studied history today .", "We  studied history today.", "We studied history today.", "We studied ,history today."],
+      ans: 2,
+      explainKo: "마침표(.)·쉼표(,) 앞에는 띄어쓰기를 넣지 않고, 단어 사이는 한 칸만 띄워요."
+    },
+    dup_word: {
+      prompt: "중복 단어 없이 가장 깔끔한 문장은?",
+      opts: ["She read the the story carefully.", "She read the story carefully.", "She She read the story carefully.", "She read the story story carefully."],
+      ans: 1,
+      explainKo: "같은 단어가 연달아 두 번 나오지 않도록 한 번만 남겨 주세요."
+    },
+    article: {
+      prompt: "빈칸에 알맞은 관사(a / an)는?  \"She found ___ interesting clue.\"",
+      opts: ["a", "an", "no word needed", "many"],
+      ans: 1,
+      explainKo: "'interesting'은 모음 소리(i)로 시작하므로 앞에 'an'을 써야 해요!"
+    },
+    sva_sg: {
+      prompt: "주어-동사 수일치가 올바른 문장은? (주어: he / she / it)",
+      opts: ["She have a clever idea.", "He go to the library.", "She has a clever idea.", "It are very important."],
+      ans: 2,
+      explainKo: "주어가 he/she/it(3인칭 단수)일 때는 has / goes / is / does를 써야 해요!"
+    },
+    sva_pl: {
+      prompt: "주어-동사 수일치가 올바른 문장은? (주어: they / we)",
+      opts: ["They is working together.", "We doesn't agree yet.", "They are working together.", "We was ready early."],
+      ans: 2,
+      explainKo: "주어가 we/they/you일 때는 are / were / do not을 써야 자연스러워요!"
+    },
+    spelling: {
+      prompt: "아카데믹 글쓰기에서 철자와 형태가 가장 바른 것은?",
+      opts: ["I read it becuase it was interesting.", "She recieved alot of praise.", "I read it because it was interesting.", "They dont know teh answer."],
+      ans: 2,
+      explainKo: "because, received, a lot, do not, the처럼 정확한 철자와 풀어 쓴 표현을 쓰는 것이 좋아요."
+    }
+  };
+
+  function buildGrammarQuiz(grammarDetails) {
+    const pickedKeys = [];
+    (grammarDetails || []).forEach(d => {
+      if (d.quizKey && GRAMMAR_QUIZ_BANK[d.quizKey] && !pickedKeys.includes(d.quizKey)) {
+        pickedKeys.push(d.quizKey);
+      }
+    });
+    const fallbackOrder = ["article", "sva_sg", "sva_pl", "spelling", "punct", "cap_i"];
+    for (const k of fallbackOrder) {
+      if (pickedKeys.length >= 3) break;
+      if (!pickedKeys.includes(k)) pickedKeys.push(k);
+    }
+    return pickedKeys.slice(0, 3).map((k, idx) => ({ id: `gq_${idx}`, key: k, ...GRAMMAR_QUIZ_BANK[k] }));
+  }
+
   function getReadingState(dateStr) {
     return StorageAdapter.get("y6_reading_" + (dateStr || todayStr()), null);
   }
@@ -3187,20 +3373,60 @@
               <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;">
                 ${ui.sentFeedback.checks.map(c => `<span class="badge ${c.ok ? "b-writing" : "b-service"}">${c.ok ? "✓" : "·"} ${esc(c.label)}</span>`).join("")}
               </div>
-              ${ui.sentFeedback.grammarFixes && ui.sentFeedback.grammarFixes.length ? `
-                <div class="tiny" style="margin-top:6px;font-weight:700;color:#b45309;">📝 Grammar & spelling fixes:</div>
-                <ul style="margin:2px 0 0 18px;padding:0;font-size:12.5px;display:grid;gap:3px;color:#92400e;">
-                  ${ui.sentFeedback.grammarFixes.map(g => `<li>${esc(g)}</li>`).join("")}
-                </ul>` : ""}
+              ${ui.sentFeedback.grammarDetails && ui.sentFeedback.grammarDetails.length ? `
+                <div style="margin-top:8px;font-weight:800;color:#b45309;font-size:15px;">📝 틀린 문법 & 한국어 설명:</div>
+                <div style="display:grid;gap:7px;margin-top:4px;">
+                  ${ui.sentFeedback.grammarDetails.map(g => `
+                    <div class="grammar-detail-card">
+                      <div><strong>• ${esc(g.rule)}</strong> · <code>${esc(g.wrong)}</code></div>
+                      <div><strong>왜 틀렸나요?</strong> ${esc(g.whyKo)}</div>
+                      <div><strong>고치는 팁:</strong> ${esc(g.tipKo)}</div>
+                    </div>`).join("")}
+                </div>` : ""}
+              ${(() => {
+                const gqList = buildGrammarQuiz(ui.sentFeedback.grammarDetails || []);
+                const gAns = ui.grammarQuizAns || {};
+                const gChecked = !!ui.grammarQuizChecked;
+                const gScore = gChecked ? gqList.filter(q => gAns[q.id] === q.ans).length : 0;
+                return `
+                  <div style="margin-top:12px;padding-top:10px;border-top:1.5px dashed rgba(124,108,240,.25);display:grid;gap:9px;">
+                    <div class="row-between" style="gap:8px;align-items:center;flex-wrap:wrap;">
+                      <strong style="font-size:15px;color:#5b21b6;">🧩 관련 문법 확인 문제 (3문제)</strong>
+                      ${gChecked ? `<span class="badge ${gScore >= 2 ? "b-writing" : "b-service"}">${gScore}/3</span>` : ""}
+                    </div>
+                    ${gqList.map((q, qi) => {
+                      const picked = gAns[q.id];
+                      const isOk = gChecked && picked === q.ans;
+                      return `
+                        <div class="reading-q-card">
+                          <div style="font-size:14.5px;font-weight:700;color:#0f172a;">Q${qi + 1}. ${esc(q.prompt)}</div>
+                          <div style="display:grid;gap:6px;">
+                            ${q.opts.map((opt, oi) => {
+                              let cls = "reading-opt-btn";
+                              if (gChecked) {
+                                if (oi === q.ans) cls += " correct";
+                                else if (picked === oi) cls += " wrong";
+                              } else if (picked === oi) {
+                                cls += " selected";
+                              }
+                              return `<button class="${cls}" data-gq="${esc(q.id)}" data-gopt="${oi}" type="button">${String.fromCharCode(65 + oi)}. ${esc(opt)}</button>`;
+                            }).join("")}
+                          </div>
+                          ${gChecked ? `<div class="tiny" style="color:${isOk ? "#065f46" : "#92400e"};font-weight:700;">${isOk ? "✓ 정답! " : "✗ 아쉬워요! "}${esc(q.explainKo)}</div>` : ""}
+                        </div>`;
+                    }).join("")}
+                    <button class="btn-secondary" id="btnCheckGrammarQuiz" type="button" style="min-height:44px;font-size:14.5px;font-weight:700;">${gChecked ? "🔄 문법 문제 다시 채점" : "✅ 문법 문제 3개 채점하기"}</button>
+                  </div>`;
+              })()}
               ${ui.sentFeedback.tips && ui.sentFeedback.tips.length ? `
-                <div class="tiny" style="margin-top:6px;font-weight:700;">How to improve:</div>
-                <ul style="margin:2px 0 0 18px;padding:0;font-size:12.5px;display:grid;gap:3px;">
+                <div class="tiny" style="margin-top:8px;font-weight:700;">How to improve:</div>
+                <ul style="margin:2px 0 0 18px;padding:0;font-size:14.5px;display:grid;gap:4px;">
                   ${ui.sentFeedback.tips.map(t => `<li>${esc(t)}</li>`).join("")}
                 </ul>` : ""}
-              <div class="tiny" style="margin-top:6px;font-weight:700;">Model academic sentence</div>
-              <div class="upgrade-quote">${esc(ui.sentFeedback.upgrade)}</div>
+              <div class="tiny" style="margin-top:8px;font-weight:700;">Model academic sentence</div>
+              <div class="upgrade-quote" style="font-size:15px;">${esc(ui.sentFeedback.upgrade)}</div>
             </div>` : ""}
-          <div class="row-between" style="margin-top:4px;">
+          <div class="row-between" style="margin-top:6px;">
             <button class="btn-secondary" id="btnBackStep1" type="button">← Pronunciation</button>
             <button class="btn-primary" id="btnNextStep3" type="button">Next: Critical Thinking →</button>
           </div>
@@ -3237,12 +3463,12 @@
                 </ul>` : ""}
               <div class="tiny" style="margin-top:6px;">Starter frame: <em>“${esc(item.stem)} ... For example, ...”</em></div>
             </div>` : ""}
-          <div class="row-between" style="margin-top:4px;gap:8px;flex-wrap:wrap;">
+          <div class="row-between" style="margin-top:6px;gap:8px;flex-wrap:wrap;">
             <button class="btn-secondary" id="btnBackStep2" type="button">← Writing</button>
             <button class="btn-mint" id="btnClaimSticker" type="button">✓ Save Word & Continue →</button>
           </div>
         </div>`;
-    } else if (step === 4) {
+    } else if (step === 5) {
       const challenge = buildReadingChallenge(ui.sessionIds, todayStr());
       const doneCount = ui.sessionIds.filter(id => getProg(id).done).length;
       const totalCount = ui.sessionIds.length || 5;
@@ -3255,26 +3481,26 @@
 
       stepBody = `
         <div class="step-panel">
-          <div class="tip-box" style="background:#f5f3ff;border:1.5px solid rgba(124,108,240,.28);display:grid;gap:8px;">
+          <div class="tip-box" style="background:#f5f3ff;border:1.5px solid rgba(124,108,240,.28);display:grid;gap:10px;">
             <div class="row-between" style="gap:8px;flex-wrap:wrap;align-items:center;">
-              <div style="font-size:13.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Today’s Reading · ${esc(challenge.genre.label)}` : "📖 Today’s 5-Word Reading"}</div>
-              <span class="badge" style="background:#ede9fe;color:#5b21b6;">${challenge ? `${challenge.words.length} words · ${challenge.ownCount} of yours` : "Reading"}</span>
+              <div style="font-size:15.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Optional Reading · ${esc(challenge.genre.label)}` : "📖 Optional Reading"}</div>
+              <span class="badge" style="background:#ede9fe;color:#5b21b6;">Optional · ${challenge ? `${challenge.words.length} words` : "Reading"}</span>
             </div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               ${READING_GENRES.map(g => {
                 const active = challenge && challenge.genre.id === g.id;
-                return `<button class="check-chip" data-rgenre="${esc(g.id)}" type="button" style="min-height:28px;padding:0 9px;font-size:11px;${active ? "background:#5b21b6;color:#fff;border-color:#5b21b6;" : ""}">${esc(g.emoji)} ${esc(g.label)}</button>`;
+                return `<button class="check-chip" data-rgenre="${esc(g.id)}" type="button" style="min-height:32px;padding:0 11px;font-size:12.5px;${active ? "background:#5b21b6;color:#fff;border-color:#5b21b6;" : ""}">${esc(g.emoji)} ${esc(g.label)}</button>`;
               }).join("")}
             </div>
-            <div style="font-size:15px;line-height:1.75;color:#1e293b;background:#fff;padding:13px 14px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
+            <div style="font-size:17px;line-height:1.8;color:#1e293b;background:#fff;padding:15px 16px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
               ${challenge ? challenge.passageHtml : "Add today’s words to generate your reading paragraph."}
             </div>
             ${leftCount > 0 ? `<div class="tiny" style="color:#6b7280;">💡 Finish <strong>${leftCount} more word${leftCount === 1 ? "" : "s"}</strong> in Steps 1–3 to include all of your own Step 2 sentences!</div>` : ""}
           </div>
 
-          <div style="display:grid;gap:10px;">
-            <div style="font-size:13.5px;font-weight:800;color:#1e293b;">📝 Reading Comprehension Quiz (3 Questions)</div>
-            ${(challenge ? challenge.questions : []).map((q, qi) => {
+          <div style="display:grid;gap:12px;">
+            <div style="font-size:15.5px;font-weight:800;color:#1e293b;">📝 Reading Comprehension Quiz (3 Questions)</div>
+            ${(challenge ? challenge.questions : []).map((q) => {
               const picked = curAnswers[q.id];
               const isCorrect = checked && typeof picked === "number" && q.options[picked] && q.options[picked].correct;
               return `
@@ -3283,8 +3509,8 @@
                     <span class="tiny" style="font-weight:800;color:#5b21b6;">${esc(q.label)}</span>
                     ${checked ? `<span class="badge ${isCorrect ? "b-writing" : "b-service"}">${isCorrect ? "✓ Correct" : "✗ Review"}</span>` : ""}
                   </div>
-                  <div style="font-size:13.5px;font-weight:700;line-height:1.5;color:#0f172a;white-space:pre-line;">${esc(q.prompt)}</div>
-                  <div style="display:grid;gap:6px;">
+                  <div style="font-size:15.5px;font-weight:700;line-height:1.55;color:#0f172a;white-space:pre-line;">${esc(q.prompt)}</div>
+                  <div style="display:grid;gap:7px;">
                     ${q.options.map((opt, oi) => {
                       let cls = "reading-opt-btn";
                       if (checked) {
@@ -3296,7 +3522,7 @@
                       return `<button class="${cls}" data-rq="${esc(q.id)}" data-ropt="${oi}" type="button">${String.fromCharCode(65 + oi)}. ${esc(opt.text)}</button>`;
                     }).join("")}
                   </div>
-                  ${checked ? `<div class="tiny" style="color:${isCorrect ? "#065f46" : "#92400e"};font-weight:600;margin-top:2px;">${esc(q.explain)}</div>` : ""}
+                  ${checked ? `<div class="tiny" style="color:${isCorrect ? "#065f46" : "#92400e"};font-weight:700;margin-top:2px;">${esc(q.explain)}</div>` : ""}
                 </div>`;
             }).join("")}
           </div>
@@ -3310,16 +3536,15 @@
               <div class="tiny">Saved for today’s calendar record & iMessage report to Daddy/Mommy!</div>
             </div>` : ""}
 
-          <div class="row-between" style="margin-top:4px;gap:8px;flex-wrap:wrap;">
-            <button class="btn-secondary" id="btnBackStep3" type="button">← Critical Thinking</button>
+          <div class="row-between" style="margin-top:6px;gap:8px;flex-wrap:wrap;">
+            <button class="btn-secondary" id="btnBackStep4Sticker" type="button">← Back to Sticker</button>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="btn-primary" id="btnCheckReading" type="button">${checked ? "🔄 Re-check Answers" : "✅ Check Reading Answers"}</button>
-              <button class="btn-mint" id="btnNextStep5" type="button">Next: Sticker →</button>
+              <button class="btn-mint" id="btnFinishReadingCal" type="button">📅 Done · View Calendar</button>
             </div>
           </div>
         </div>`;
     } else {
-      const earnedNow = getAllEarned().length;
       const totalCount = ui.sessionIds.length || 5;
       const doneCount = ui.sessionIds.filter(id => getProg(id).done).length;
       const leftCount = Math.max(0, totalCount - doneCount);
@@ -3335,31 +3560,32 @@
         stepBody = `
           <div class="celebrate-box">
             <div class="big-sticker" id="celebrateEmoji">${esc(selectedDaySkin)}</div>
-            <div style="font-size:20px;font-weight:800;">🎉 Today’s Activity Complete! (${doneCount}/${totalCount})</div>
-            <div class="muted">Day Sticker #${dayTotal} unlocked · <strong>${remain}</strong> more to reach ${nextGoal} stickers.</div>
-            <div style="width:100%;max-width:420px;margin-top:4px;">
+            <div style="font-size:21px;font-weight:800;">🎉 Mandatory Steps Complete! (${doneCount}/${totalCount})</div>
+            <div class="muted" style="font-size:15px;">Day Sticker #${dayTotal} unlocked · <strong>${remain}</strong> more to reach ${nextGoal} stickers.</div>
+            <div style="width:100%;max-width:420px;margin-top:6px;">
               <div class="tiny" style="font-weight:700;margin-bottom:6px;">Choose 1 of 40 stickers for today:</div>
               <div class="sticker-skin-grid" id="step4SkinGrid" style="grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;">
                 ${PRETTY_STICKERS.map(ch => `
                   <button class="sticker-skin-btn ${selectedDaySkin === ch ? "active" : ""}" data-s4-skin="${esc(ch)}" type="button">${esc(ch)}</button>`).join("")}
               </div>
             </div>
-            <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
-              <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:46px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Calendar</button>
+            <div class="row-between" style="margin-top:12px;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:48px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Calendar</button>
+              <button class="btn-secondary" id="btnOpenOptionalReading" type="button" style="min-height:48px;padding:0 16px;font-weight:700;">📖 Optional: Reading →</button>
             </div>
           </div>`;
       } else {
         stepBody = `
           <div class="celebrate-box">
-            <div class="big-sticker">✅</div>
-            <div style="font-size:20px;font-weight:800;">Word Done: “${esc(item.word)}”</div>
-            <div class="muted"><strong>${doneCount}/${totalCount}</strong> words finished today · Finish <strong>${leftCount} more</strong> to unlock today’s 1 Sticker!</div>
-            <div style="width:100%;max-width:340px;height:10px;border-radius:999px;background:#e5e7eb;overflow:hidden;margin:6px auto;">
+            <div class="big-sticker">🔒</div>
+            <div style="font-size:20px;font-weight:800;">Finish Mandatory Steps First (${doneCount}/${totalCount})</div>
+            <div class="muted" style="font-size:15px;">Complete <strong>Steps 1–3</strong> (Pronounce · Writing · Thinking) for all ${totalCount} words to unlock today’s 1 Sticker!</div>
+            <div style="width:100%;max-width:340px;height:12px;border-radius:999px;background:#e5e7eb;overflow:hidden;margin:8px auto;">
               <div style="height:100%;width:${Math.round((doneCount / totalCount) * 100)}%;background:linear-gradient(90deg,#7c6cf0,#10b981);"></div>
             </div>
-            <div class="row-between" style="margin-top:8px;gap:8px;justify-content:center;flex-wrap:wrap;">
-              <button class="btn-primary" id="btnNextWord" type="button">Next Word (${leftCount} left) →</button>
-              <button class="btn-secondary" id="btnGoStickers" type="button">View Calendar</button>
+            <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button class="btn-primary" id="btnNextWord" type="button">Continue Next Word (${leftCount} left) →</button>
+              <button class="btn-secondary" id="btnOpenOptionalReading" type="button">📖 Optional: Reading</button>
             </div>
           </div>`;
       }
@@ -3400,18 +3626,22 @@
 
       <div class="stepper" role="tablist">
         ${[
-          { n:1, label:"Pronounce" },
-          { n:2, label:"Writing" },
-          { n:3, label:"Thinking" },
-          { n:4, label:"Reading" },
-          { n:5, label:"Sticker" }
+          { n:1, label:"Pronounce", opt:false },
+          { n:2, label:"Writing", opt:false },
+          { n:3, label:"Thinking", opt:false },
+          { n:4, label:"Sticker", opt:false },
+          { n:5, label:"Reading", opt:true }
         ].map(s => {
           const rSt = getReadingState(todayStr());
           const rDone = !!(rSt && ui.sessionIds.every(id => (rSt.wordIds || []).includes(id)));
-          const isDone = step > s.n || (s.n === 4 && rDone) || (s.n === 5 && p.stickerEarned);
+          const isDone = (s.n === 1 && (p.shadowCount || 0) >= 1)
+            || (s.n === 2 && !!(p.sentence && p.sentReviewed))
+            || (s.n === 3 && !!(p.ctText && p.ctReviewed))
+            || (s.n === 4 && ui.sessionIds.every(id => getProg(id).done))
+            || (s.n === 5 && rDone);
           return `
           <button class="step-pill ${step === s.n ? "active" : ""} ${isDone ? "done" : ""}" data-step="${s.n}" type="button">
-            <span class="step-num">STEP ${s.n}</span>
+            <span class="step-num">${s.opt ? "OPTIONAL" : `STEP ${s.n}*`}</span>
             <span>${s.label}</span>
           </button>`;
         }).join("")}
@@ -3647,12 +3877,18 @@
         toast("Added to review queue for tomorrow.");
         renderHeader(); renderTodayStrip();
       });
-      $("btnNextStep2")?.addEventListener("click", () => { ui.step = 2; renderMissionCard(); });
+      $("btnNextStep2")?.addEventListener("click", () => {
+        if (ui.shadowLocal.filter(Boolean).length < 1 && (getProg(item.id).shadowCount || 0) < 1) {
+          toast("Step 1 (Mandatory): Tap ‘✅ I said it!’ first!");
+          return;
+        }
+        ui.step = 2; renderMissionCard();
+      });
     }
 
     if (ui.step === 2) {
       const inp = $("sentInput");
-      inp?.addEventListener("input", () => saveProg(item.id, { sentence: inp.value }));
+      inp?.addEventListener("input", () => saveProg(item.id, { sentence: inp.value, sentReviewed: false }));
       $("btnUseStarter")?.addEventListener("click", () => {
         if (!inp) return;
         const posLow = String(item.pos || "").toLowerCase();
@@ -3662,7 +3898,7 @@
             ? `The result appeared ${item.word}, although `
             : `The concept of ${item.word} is important because `;
         inp.value = st;
-        saveProg(item.id, { sentence: inp.value });
+        saveProg(item.id, { sentence: inp.value, sentReviewed: false });
         inp.focus();
       });
       document.querySelectorAll("[data-add-conn]").forEach(b => {
@@ -3671,27 +3907,55 @@
           const c = b.dataset.addConn;
           const cur = inp.value.trimEnd();
           inp.value = cur ? `${cur} ${c} ` : `${c.charAt(0).toUpperCase() + c.slice(1)} `;
-          saveProg(item.id, { sentence: inp.value });
+          saveProg(item.id, { sentence: inp.value, sentReviewed: false });
           inp.focus();
         });
       });
       $("btnEvalSent")?.addEventListener("click", () => {
         const val = inp.value.trim();
         if (!val) { toast("Write one English sentence first."); return; }
-        saveProg(item.id, { sentence: val });
+        saveProg(item.id, { sentence: val, sentReviewed: true });
         if (ui.sentFeedback) ui.sentPrev = { ...ui.sentFeedback };
         const res = SentenceEvaluator.evaluate(item, val);
         res.text = val;
         ui.sentFeedback = res;
+        ui.grammarQuizAns = {};
+        ui.grammarQuizChecked = false;
+        renderMissionCard();
+      });
+      document.querySelectorAll("[data-gq]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.grammarQuizAns = ui.grammarQuizAns || {};
+          ui.grammarQuizAns[btn.dataset.gq] = Number(btn.dataset.gopt);
+          renderMissionCard();
+        });
+      });
+      $("btnCheckGrammarQuiz")?.addEventListener("click", () => {
+        const gqList = buildGrammarQuiz((ui.sentFeedback && ui.sentFeedback.grammarDetails) || []);
+        const ans = ui.grammarQuizAns || {};
+        const left = gqList.filter(q => typeof ans[q.id] !== "number").length;
+        if (left > 0) { toast(`3문제를 모두 골라 주세요! (${left}개 남음)`); return; }
+        ui.grammarQuizChecked = true;
+        const sc = gqList.filter(q => ans[q.id] === q.ans).length;
+        toast(`문법 문제 채점 완료: ${sc}/3!`);
         renderMissionCard();
       });
       $("btnBackStep1")?.addEventListener("click", () => { ui.step = 1; renderMissionCard(); });
-      $("btnNextStep3")?.addEventListener("click", () => { ui.step = 3; renderMissionCard(); });
+      $("btnNextStep3")?.addEventListener("click", () => {
+        const curP = getProg(item.id);
+        const val = (inp?.value || curP.sentence || "").trim();
+        if (!val) { toast("Step 2 (Mandatory): Write a sentence first!"); return; }
+        if (!curP.sentReviewed && !ui.sentFeedback) {
+          toast("Step 2 (Mandatory): Tap ‘Review & Improve Writing’ first!");
+          return;
+        }
+        ui.step = 3; renderMissionCard();
+      });
     }
 
     if (ui.step === 3) {
       const ctInp = $("ctInput");
-      ctInp?.addEventListener("input", () => saveProg(item.id, { ctText: ctInp.value }));
+      ctInp?.addEventListener("input", () => saveProg(item.id, { ctText: ctInp.value, ctReviewed: false }));
       $("btnCheckCt")?.addEventListener("click", () => {
         const val = ctInp.value.trim();
         if (!val) { toast("Write your answer in English first."); return; }
@@ -3699,48 +3963,61 @@
         res.text = val;
         if (!res.blocked && ui.ctFeedback && !ui.ctFeedback.blocked) ui.ctPrev = { ...ui.ctFeedback };
         ui.ctFeedback = res;
-        if (!res.blocked) saveProg(item.id, { ctText: val });
+        if (!res.blocked) saveProg(item.id, { ctText: val, ctReviewed: true });
         else toast("English only, please!");
         renderMissionCard();
       });
       $("btnBackStep2")?.addEventListener("click", () => { ui.step = 2; renderMissionCard(); });
       $("btnClaimSticker")?.addEventListener("click", () => {
+        const curP = getProg(item.id);
         const val = ctInp.value.trim();
-        if (val && HAS_KOREAN_RE.test(val)) {
+        if ((curP.shadowCount || 0) < 1 && ui.shadowLocal.filter(Boolean).length < 1) {
+          toast("Step 1 (Mandatory): Finish Pronunciation first!");
+          ui.step = 1; renderMissionCard(); return;
+        }
+        if (!(curP.sentence || "").trim() || (!curP.sentReviewed && !ui.sentFeedback)) {
+          toast("Step 2 (Mandatory): Write & review your sentence first!");
+          ui.step = 2; renderMissionCard(); return;
+        }
+        if (!val) {
+          toast("Step 3 (Mandatory): Write your Critical Thinking answer first!");
+          return;
+        }
+        if (HAS_KOREAN_RE.test(val)) {
           ui.ctFeedback = SentenceEvaluator.evaluateCT(item, val);
           toast("Please rewrite your Critical Thinking answer in English only.");
           renderMissionCard();
           return;
         }
+        if (!curP.ctReviewed && !ui.ctFeedback) {
+          toast("Step 3 (Mandatory): Tap ‘Check My Thinking’ first!");
+          return;
+        }
         const prev = getProg(item.id);
-        const already = prev.stickerEarned;
         const nextBox = Math.min(3, (prev.box || 0) + 1);
         saveProg(item.id, {
           done: true,
           stickerEarned: true,
           box: nextBox,
           nextDue: addDays(todayStr(), nextBox === 1 ? 2 : nextBox === 2 ? 5 : 14),
-          ctText: val || prev.ctText
+          ctText: val || prev.ctText,
+          ctReviewed: true
         });
         updateStreak();
         const todayDoneCount = ui.sessionIds.filter(id => getProg(id).done).length;
         const todayAllDone = ui.sessionIds.length > 0 && todayDoneCount === ui.sessionIds.length;
-        let newDaySticker = false;
-        let dayTotal = getCompletedDays().length;
         if (todayAllDone) {
           ui.step = 4;
           const added = addCompletedDay(todayStr());
-          newDaySticker = added.wasNew;
-          dayTotal = added.list.length;
           StorageAdapter.set("y6_daily_done", {
             date: todayStr(),
             count: ui.sessionIds.length,
-            totalStickers: dayTotal,
+            totalStickers: added.list.length,
             totalWords: getAllEarned().length,
             words: ui.sessionIds,
             finishedAt: new Date().toISOString()
           });
-          toast("📖 All 5 words done! Now read today’s passage & answer 3 questions!");
+          toast("🎉 All 5 mandatory words complete! Pick today’s Sticker!");
         } else {
           const remaining = ui.sessionIds.filter(id => {
             if (id === item.id) return false;
@@ -3758,7 +4035,7 @@
       });
     }
 
-    if (ui.step === 4) {
+    if (ui.step === 5) {
       const challenge = buildReadingChallenge(ui.sessionIds, todayStr());
       if (challenge && ui.readingSig !== challenge.sig) {
         ui.readingSig = challenge.sig;
@@ -3815,11 +4092,16 @@
         toast(`📖 Reading Quiz saved: ${score}/3!`);
         renderMissionCard();
       });
-      $("btnBackStep3")?.addEventListener("click", () => { ui.step = 3; renderMissionCard(); });
-      $("btnNextStep5")?.addEventListener("click", () => { ui.step = 5; renderMissionCard(); });
+      $("btnBackStep4Sticker")?.addEventListener("click", () => { ui.step = 4; renderMissionCard(); });
+      $("btnFinishReadingCal")?.addEventListener("click", () => {
+        ui.calSelectedDate = todayStr();
+        switchTab("calendar");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     }
 
-    if (ui.step === 5) {
+    if (ui.step === 4) {
+      $("btnOpenOptionalReading")?.addEventListener("click", () => { ui.step = 5; renderMissionCard(); });
       document.querySelectorAll("[data-s4-skin]").forEach(b => b.addEventListener("click", () => {
         ui.pendingDaySkin = b.dataset.s4Skin;
         renderMissionCard();
