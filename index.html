@@ -3483,8 +3483,8 @@
         <div class="step-panel">
           <div class="tip-box" style="background:#f5f3ff;border:1.5px solid rgba(124,108,240,.28);display:grid;gap:10px;">
             <div class="row-between" style="gap:8px;flex-wrap:wrap;align-items:center;">
-              <div style="font-size:15.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Optional Reading · ${esc(challenge.genre.label)}` : "📖 Optional Reading"}</div>
-              <span class="badge" style="background:#ede9fe;color:#5b21b6;">Optional · ${challenge ? `${challenge.words.length} words` : "Reading"}</span>
+              <div style="font-size:15.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Today’s Reading · ${esc(challenge.genre.label)}` : "📖 Today’s Reading"}</div>
+              <span class="badge" style="background:#ede9fe;color:#5b21b6;">${challenge ? `${challenge.words.length} words` : "Reading"}</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               ${READING_GENRES.map(g => {
@@ -3571,7 +3571,7 @@
             </div>
             <div class="row-between" style="margin-top:12px;gap:8px;justify-content:center;flex-wrap:wrap;">
               <button class="btn-mint" id="btnConfirmDaySticker" type="button" style="min-height:48px;padding:0 18px;font-weight:800;">✨ Confirm & Add to Calendar</button>
-              <button class="btn-secondary" id="btnOpenOptionalReading" type="button" style="min-height:48px;padding:0 16px;font-weight:700;">📖 Optional: Reading →</button>
+              <button class="btn-primary" id="btnOpenOptionalReading" type="button" style="min-height:48px;padding:0 16px;font-weight:700;">📖 Next: Reading →</button>
             </div>
           </div>`;
       } else {
@@ -3585,7 +3585,7 @@
             </div>
             <div class="row-between" style="margin-top:10px;gap:8px;justify-content:center;flex-wrap:wrap;">
               <button class="btn-primary" id="btnNextWord" type="button">Continue Next Word (${leftCount} left) →</button>
-              <button class="btn-secondary" id="btnOpenOptionalReading" type="button">📖 Optional: Reading</button>
+              <button class="btn-secondary" id="btnOpenOptionalReading" type="button">📖 Preview Reading</button>
             </div>
           </div>`;
       }
@@ -3630,7 +3630,7 @@
           { n:2, label:"Writing", opt:false },
           { n:3, label:"Thinking", opt:false },
           { n:4, label:"Sticker", opt:false },
-          { n:5, label:"Reading", opt:true }
+          { n:5, label:"Reading", opt:false }
         ].map(s => {
           const rSt = getReadingState(todayStr());
           const rDone = !!(rSt && ui.sessionIds.every(id => (rSt.wordIds || []).includes(id)));
@@ -4094,6 +4094,12 @@
       });
       $("btnBackStep4Sticker")?.addEventListener("click", () => { ui.step = 4; renderMissionCard(); });
       $("btnFinishReadingCal")?.addEventListener("click", () => {
+        const rSt = getReadingState(todayStr());
+        const rDone = !!(rSt && ui.sessionIds.every(id => (rSt.wordIds || []).includes(id)));
+        if (!rDone) {
+          toast("Step 5 (Mandatory): Answer & check all 3 Reading questions first!");
+          return;
+        }
         ui.calSelectedDate = todayStr();
         switchTab("calendar");
         window.scrollTo({ top: 0, behavior: "smooth" });
