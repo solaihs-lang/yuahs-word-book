@@ -539,9 +539,9 @@
     display: grid;
     gap: 3px;
   }
-  .def-en { font-size: 16.5px; font-weight: 700; color: var(--ink); line-height: 1.5; }
-  .def-ko { font-size: 15.5px; color: var(--ink-2); line-height: 1.45; }
-  .def-ex { font-size: 15.5px; color: var(--accent); font-style: italic; margin-top: 3px; line-height: 1.5; }
+  .def-en { font-size: 19px; font-weight: 700; color: var(--ink); line-height: 1.5; }
+  .def-ko { font-size: 18px; color: var(--ink-2); line-height: 1.48; }
+  .def-ex { font-size: 18px; color: var(--accent); font-style: italic; margin-top: 4px; line-height: 1.52; }
 
   /* 5-Step Stepper */
   .stepper {
@@ -551,10 +551,10 @@
     margin-bottom: 16px;
   }
   .step-pill {
-    min-height: 50px;
+    min-height: 54px;
     border-radius: 11px;
     padding: 6px 3px;
-    font-size: 12.5px;
+    font-size: 13.5px;
     font-weight: 700;
     background: var(--surface-soft);
     color: var(--ink-2);
@@ -567,28 +567,31 @@
     text-align: center;
   }
   .step-pill .step-num {
-    font-size: 10.5px;
+    font-size: 11px;
     letter-spacing: .02em;
   }
+  body {
+    font-size: 17px;
+  }
   .tip-box {
-    font-size: 15px !important;
-    line-height: 1.6 !important;
+    font-size: 17.5px !important;
+    line-height: 1.65 !important;
   }
   .feedback-box {
-    font-size: 15px !important;
-    line-height: 1.6 !important;
+    font-size: 17.5px !important;
+    line-height: 1.65 !important;
   }
   .tiny {
-    font-size: 13.5px !important;
-    line-height: 1.5 !important;
+    font-size: 15.5px !important;
+    line-height: 1.55 !important;
   }
   .field label {
-    font-size: 15.5px !important;
-    line-height: 1.45 !important;
+    font-size: 18px !important;
+    line-height: 1.48 !important;
   }
   .field textarea {
-    font-size: 16px !important;
-    line-height: 1.55 !important;
+    font-size: 18px !important;
+    line-height: 1.6 !important;
   }
   .reading-word-mark {
     background: #ede9fe;
@@ -601,17 +604,17 @@
     background: #fff;
     border: 1.5px solid rgba(124,108,240,.18);
     border-radius: 14px;
-    padding: 14px;
+    padding: 15px;
     display: grid;
-    gap: 9px;
+    gap: 10px;
   }
   .reading-opt-btn {
     width: 100%;
     text-align: left;
-    min-height: 46px;
-    border-radius: 11px;
-    padding: 10px 13px;
-    font-size: 15px;
+    min-height: 50px;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 17.5px;
     font-weight: 600;
     line-height: 1.45;
     background: #f8fafc;
@@ -623,11 +626,11 @@
     background: #fffbeb;
     border: 1.5px solid #fcd34d;
     border-radius: 12px;
-    padding: 10px 12px;
+    padding: 12px 14px;
     display: grid;
-    gap: 4px;
-    font-size: 14.5px;
-    line-height: 1.55;
+    gap: 5px;
+    font-size: 17px;
+    line-height: 1.6;
     color: #78350f;
   }
   .reading-opt-btn.selected {
@@ -3060,6 +3063,74 @@
     return READING_GENRES[Math.abs(dayNum) % READING_GENRES.length];
   }
 
+  /* ---------- 1-Minute Korean Grammar Notes + Verified Free YouTube Lectures ---------- */
+  const GRAMMAR_LECTURES = {
+    cap_i: {
+      title: "1분 핵심 노트 · 대명사 I",
+      formula: "어디서나 항상 대문자 I",
+      trap: "문장 중간이라고 소문자 i를 쓰면 감점!",
+      memoryTip: "'나(I)'는 제일 소중하니까 언제나 키 큰 대문자 I!",
+      videoLabel: "📺 무료 강의 보기 (키출판사 · 쓰기 문법 9분)",
+      videoUrl: "https://www.youtube.com/watch?v=LLcdgFQKzt0"
+    },
+    cap_start: {
+      title: "1분 핵심 노트 · 문장 시작 & 끝",
+      formula: "대문자 시작 → 내용 → 마침표(.) 끝",
+      trap: "첫 글자 소문자 or 마침표 누락은 가장 흔한 실수예요.",
+      memoryTip: "문장은 '모자(대문자)' 쓰고 출발해서 '신발(마침표)' 신고 멈추기!",
+      videoLabel: "📺 EBS 정승익 · 문장 구조 5분 강의",
+      videoUrl: "https://www.youtube.com/watch?v=WSNgU364d1w"
+    },
+    punct: {
+      title: "1분 핵심 노트 · 띄어쓰기 & 문장부호",
+      formula: "단어(붙여). 다음문장 / 단어 + 한 칸 + 단어",
+      trap: "마침표(.)나 쉼표(,) 앞에 빈칸이 있으면 어색해요.",
+      memoryTip: "부호는 앞 단어 등 뒤에 딱 붙이고, 뒤에만 한 칸 띄기!",
+      videoLabel: "📺 EBS 정승익 · 구와 절 문장 구조 5분",
+      videoUrl: "https://www.youtube.com/watch?v=WSNgU364d1w"
+    },
+    dup_word: {
+      title: "1분 핵심 노트 · 중복 단어 방지",
+      formula: "쓰고 나서 소리 내어 1번 읽기",
+      trap: "'the the', 'is is'처럼 같은 단어가 두 번 들어가기 쉬워요.",
+      memoryTip: "눈으로만 보면 놓치지만, 입으로 읽으면 1초 만에 들려요!",
+      videoLabel: "📺 EBS 정승익 · 구와 절 문장 구조 5분",
+      videoUrl: "https://www.youtube.com/watch?v=WSNgU364d1w"
+    },
+    article: {
+      title: "1분 핵심 노트 · 관사 a vs an",
+      formula: "자음 소리 → a / 모음 소리(a·e·i·o·u) → an",
+      trap: "철자가 아니라 '첫 발음 소리' 기준! (an hour, a university)",
+      memoryTip: "모음 앞에 a를 쓰면 발음이 끊겨서 n을 다리로 놔 줘요 → an!",
+      videoLabel: "📺 마천문 MCM · 관사 a/an/the 무료 강의",
+      videoUrl: "https://www.youtube.com/playlist?list=PLoN8iLx8CwQ5WFM9Md37cfcxZEgSGs6yC"
+    },
+    sva_sg: {
+      title: "1분 핵심 노트 · 주어-동사 수일치 (단수)",
+      formula: "he / she / it (혼자) → is · was · has · does · V-s",
+      trap: "'she have', 'he go'처럼 동사에 s를 빼먹기 쉬워요!",
+      memoryTip: "주어가 외로운 3인칭 단수면 동사에 -s 친구를 붙여 주기!",
+      videoLabel: "📺 고딸영어 · 3인칭 단수 핵심 4분 강의",
+      videoUrl: "https://www.youtube.com/watch?v=tNEG0Wbc5eQ"
+    },
+    sva_pl: {
+      title: "1분 핵심 노트 · 주어-동사 수일치 (복수/you)",
+      formula: "you / we / they → are · were · have · do",
+      trap: "'they is', 'we doesn't'처럼 단수 동사와 섞어 쓰기 쉬워요.",
+      memoryTip: "여럿(we/they)일 때는 동사 끝에 s가 안 붙은 기본형!",
+      videoLabel: "📺 그린티 영어교실 · I play vs He plays (8분)",
+      videoUrl: "https://www.youtube.com/watch?v=ptQMfZsXaws"
+    },
+    spelling: {
+      title: "1분 핵심 노트 · 철자 & 풀어 쓰기",
+      formula: "dont → do not / cant → cannot / becuase → because",
+      trap: "아카데믹 글쓰기에서는 줄임말보다 풀어 쓴 형태가 좋아요.",
+      memoryTip: "because = Big Elephants Can Always Understand Small Elephants!",
+      videoLabel: "📺 무료 강의 보기 (키출판사 · 쓰기 문법 9분)",
+      videoUrl: "https://www.youtube.com/watch?v=LLcdgFQKzt0"
+    }
+  };
+
   /* ---------- Targeted Grammar Mini-Quiz (3 questions) ---------- */
   const GRAMMAR_QUIZ_BANK = {
     cap_i: {
@@ -3385,10 +3456,26 @@
                 </div>` : ""}
               ${(() => {
                 const gqList = buildGrammarQuiz(ui.sentFeedback.grammarDetails || []);
+                const lecKeys = [];
+                (ui.sentFeedback.grammarDetails || []).forEach(d => {
+                  if (d.quizKey && GRAMMAR_LECTURES[d.quizKey] && !lecKeys.includes(d.quizKey)) lecKeys.push(d.quizKey);
+                });
+                if (!lecKeys.length) lecKeys.push("sva_sg", "article");
+                const lecCards = lecKeys.slice(0, 2).map(k => GRAMMAR_LECTURES[k]);
                 const gAns = ui.grammarQuizAns || {};
                 const gChecked = !!ui.grammarQuizChecked;
                 const gScore = gChecked ? gqList.filter(q => gAns[q.id] === q.ans).length : 0;
                 return `
+                  <div style="margin-top:10px;display:grid;gap:8px;">
+                    ${lecCards.map(lec => `
+                      <div style="background:#eef2ff;border:1.5px solid rgba(79,70,229,.22);border-radius:12px;padding:11px 13px;display:grid;gap:5px;font-size:14.5px;line-height:1.5;color:#1e1b4b;">
+                        <div style="font-weight:800;color:#4338ca;">🎓 ${esc(lec.title)}</div>
+                        <div><strong>핵심 공식:</strong> ${esc(lec.formula)}</div>
+                        <div><strong>자주 하는 실수:</strong> ${esc(lec.trap)}</div>
+                        <div><strong>암기 팁:</strong> ${esc(lec.memoryTip)}</div>
+                        <a href="${esc(lec.videoUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 12px;margin-top:2px;border-radius:10px;background:#4338ca;color:#fff;font-weight:800;font-size:13.5px;text-decoration:none;">${esc(lec.videoLabel)}</a>
+                      </div>`).join("")}
+                  </div>
                   <div style="margin-top:12px;padding-top:10px;border-top:1.5px dashed rgba(124,108,240,.25);display:grid;gap:9px;">
                     <div class="row-between" style="gap:8px;align-items:center;flex-wrap:wrap;">
                       <strong style="font-size:15px;color:#5b21b6;">🧩 관련 문법 확인 문제 (3문제)</strong>
@@ -3492,7 +3579,7 @@
                 return `<button class="check-chip" data-rgenre="${esc(g.id)}" type="button" style="min-height:32px;padding:0 11px;font-size:12.5px;${active ? "background:#5b21b6;color:#fff;border-color:#5b21b6;" : ""}">${esc(g.emoji)} ${esc(g.label)}</button>`;
               }).join("")}
             </div>
-            <div style="font-size:17px;line-height:1.8;color:#1e293b;background:#fff;padding:15px 16px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
+            <div style="font-size:19.5px;line-height:1.85;color:#1e293b;background:#fff;padding:16px 18px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
               ${challenge ? challenge.passageHtml : "Add today’s words to generate your reading paragraph."}
             </div>
             ${leftCount > 0 ? `<div class="tiny" style="color:#6b7280;">💡 Finish <strong>${leftCount} more word${leftCount === 1 ? "" : "s"}</strong> in Steps 1–3 to include all of your own Step 2 sentences!</div>` : ""}
@@ -3509,7 +3596,7 @@
                     <span class="tiny" style="font-weight:800;color:#5b21b6;">${esc(q.label)}</span>
                     ${checked ? `<span class="badge ${isCorrect ? "b-writing" : "b-service"}">${isCorrect ? "✓ Correct" : "✗ Review"}</span>` : ""}
                   </div>
-                  <div style="font-size:15.5px;font-weight:700;line-height:1.55;color:#0f172a;white-space:pre-line;">${esc(q.prompt)}</div>
+                  <div style="font-size:18px;font-weight:700;line-height:1.55;color:#0f172a;white-space:pre-line;">${esc(q.prompt)}</div>
                   <div style="display:grid;gap:7px;">
                     ${q.options.map((opt, oi) => {
                       let cls = "reading-opt-btn";
