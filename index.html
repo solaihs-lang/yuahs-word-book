@@ -2879,6 +2879,68 @@
   }
 
   /* ---------- Daily 5-Word Reading Passage & 3-Question Quiz ---------- */
+  const READING_GENRES = [
+    {
+      id: "literature",
+      emoji: "📚",
+      label: "Literature",
+      intro: "As the evening lanterns flickered outside the quiet library, a young reader opened a worn notebook and began to write.",
+      trans: ["Before turning the page,", "In the middle of the chapter,", "Quietly, the main character realised that", "By the final paragraph,"],
+      outro: "Closing the book, she smiled—every word now felt like part of her own story."
+    },
+    {
+      id: "nonfiction",
+      emoji: "🌍",
+      label: "Non-Fiction",
+      intro: "Across busy cities and small towns today, curious students are learning how real-world choices shape our communities.",
+      trans: ["For instance,", "At the same time,", "Reports from local schools note that", "Because of this,"],
+      outro: "Understanding these everyday ideas helps young thinkers read the news with sharper eyes."
+    },
+    {
+      id: "science",
+      emoji: "🔬",
+      label: "Science",
+      intro: "Inside the Year 6 science lab, the class set up a careful investigation to test how small changes affect a big system.",
+      trans: ["First, the team observed that", "During the second trial,", "When they compared the data,", "Finally, the results confirmed that"],
+      outro: "They recorded their evidence neatly in their lab journals before planning tomorrow’s next question."
+    },
+    {
+      id: "arts",
+      emoji: "🎨",
+      label: "Arts",
+      intro: "Walking through the sunlit school art gallery, visitors paused in front of a bold canvas filled with colour, rhythm, and movement.",
+      trans: ["Along the side wall,", "Through music and brushstroke,", "As the artist explained during the show,", "Near the final exhibit,"],
+      outro: "Great art invites everyone to look twice, feel deeply, and imagine something brand new."
+    },
+    {
+      id: "history",
+      emoji: "🏛️",
+      label: "History & Culture",
+      intro: "Centuries ago, travellers carried ideas, stories, and inventions along ancient roads connecting distant cultures.",
+      trans: ["In historical diaries,", "Over several generations,", "Historians often highlight that", "Even today, we can see how"],
+      outro: "Looking back at the past helps us appreciate how our modern world was slowly built."
+    },
+    {
+      id: "nature",
+      emoji: "🌱",
+      label: "Nature & Earth",
+      intro: "Early in the morning beside a misty forest trail, hikers listened closely as wind moved through the tall pines and streams.",
+      trans: ["Closer to the riverbank,", "As the seasons shift,", "Park rangers remind visitors that", "In balance with the habitat,"],
+      outro: "Every living thing plays a quiet role in keeping our planet healthy for the future."
+    }
+  ];
+
+  function getDailyReadingGenre(dateStr, overrideId) {
+    if (overrideId) {
+      const found = READING_GENRES.find(g => g.id === overrideId);
+      if (found) return found;
+    }
+    const d = dateStr || todayStr();
+    const parts = d.split("-").map(Number);
+    const dayNum = Math.floor(Date.UTC(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1) / 86400000);
+    return READING_GENRES[Math.abs(dayNum) % READING_GENRES.length];
+  }
+
   function getReadingState(dateStr) {
     return StorageAdapter.get("y6_reading_" + (dateStr || todayStr()), null);
   }
@@ -2909,30 +2971,23 @@
     if (!words.length) return null;
     const d = dateStr || todayStr();
     const saved = getReadingState(d);
-    const sig = words.map(w => w.id).join(",");
+    const genre = getDailyReadingGenre(d, ui.readingGenreOverride || (saved && saved.genreId) || null);
+    const sig = words.map(w => w.id).join(",") + "|" + genre.id;
 
-    const connectors = [
-      "During our Year 6 lesson today, we read a short story together.",
-      "Soon after,",
-      "As the class discussed the idea,",
-      "Later in the afternoon,",
-      "Finally,"
-    ];
     const usedOwnFlags = [];
-    const plainSentences = words.map((w, i) => {
+    const bodySentences = words.map((w, i) => {
       const p = getProg(w.id);
       const own = (p.sentence || "").trim();
       const firstTok = String(w.word || "").toLowerCase().split(" ")[0];
       const isOwn = own.length >= 12 && own.toLowerCase().includes(firstTok);
       usedOwnFlags.push(isOwn);
       const sent = isOwn ? (own.replace(/[.!?]*$/, "") + ".") : (String(w.ex || "").trim().replace(/[.!?]*$/, "") + ".");
-      if (i === 0) return `${connectors[0]} ${sent}`;
-      const c = connectors[i % connectors.length];
-      if (c === connectors[0]) return sent;
-      return `${c} ${sent.charAt(0).toLowerCase() + sent.slice(1)}`;
+      if (i === 0) return sent;
+      const tr = genre.trans[(i - 1) % genre.trans.length];
+      return `${tr} ${sent.charAt(0).toLowerCase() + sent.slice(1)}`;
     });
 
-    const passagePlain = plainSentences.join(" ");
+    const passagePlain = [genre.intro, ...bodySentences, genre.outro].join(" ");
 
     function highlightPassage(text) {
       let html = esc(text);
@@ -3009,6 +3064,7 @@
     return {
       sig,
       date: d,
+      genre,
       words,
       ownCount,
       passagePlain,
@@ -3201,8 +3257,14 @@
         <div class="step-panel">
           <div class="tip-box" style="background:#f5f3ff;border:1.5px solid rgba(124,108,240,.28);display:grid;gap:8px;">
             <div class="row-between" style="gap:8px;flex-wrap:wrap;align-items:center;">
-              <div style="font-size:13.5px;font-weight:800;color:#5b21b6;">📖 Today’s 5-Word Reading Passage</div>
+              <div style="font-size:13.5px;font-weight:800;color:#5b21b6;">${challenge ? `${esc(challenge.genre.emoji)} Today’s Reading · ${esc(challenge.genre.label)}` : "📖 Today’s 5-Word Reading"}</div>
               <span class="badge" style="background:#ede9fe;color:#5b21b6;">${challenge ? `${challenge.words.length} words · ${challenge.ownCount} of yours` : "Reading"}</span>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+              ${READING_GENRES.map(g => {
+                const active = challenge && challenge.genre.id === g.id;
+                return `<button class="check-chip" data-rgenre="${esc(g.id)}" type="button" style="min-height:28px;padding:0 9px;font-size:11px;${active ? "background:#5b21b6;color:#fff;border-color:#5b21b6;" : ""}">${esc(g.emoji)} ${esc(g.label)}</button>`;
+              }).join("")}
             </div>
             <div style="font-size:15px;line-height:1.75;color:#1e293b;background:#fff;padding:13px 14px;border-radius:12px;border:1px solid rgba(124,108,240,.16);">
               ${challenge ? challenge.passageHtml : "Add today’s words to generate your reading paragraph."}
@@ -3344,7 +3406,8 @@
           { n:4, label:"Reading" },
           { n:5, label:"Sticker" }
         ].map(s => {
-          const rDone = !!(getReadingState(todayStr()) && getReadingState(todayStr()).sig === ui.sessionIds.join(","));
+          const rSt = getReadingState(todayStr());
+          const rDone = !!(rSt && ui.sessionIds.every(id => (rSt.wordIds || []).includes(id)));
           const isDone = step > s.n || (s.n === 4 && rDone) || (s.n === 5 && p.stickerEarned);
           return `
           <button class="step-pill ${step === s.n ? "active" : ""} ${isDone ? "done" : ""}" data-step="${s.n}" type="button">
@@ -3701,6 +3764,14 @@
         ui.readingSig = challenge.sig;
         ui.readingAnswers = challenge.saved && challenge.saved.answers ? { ...challenge.saved.answers } : {};
       }
+      document.querySelectorAll("[data-rgenre]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.readingGenreOverride = btn.dataset.rgenre;
+          ui.readingAnswers = {};
+          ui.readingSig = "";
+          renderMissionCard();
+        });
+      });
       document.querySelectorAll("[data-rq]").forEach(btn => {
         btn.addEventListener("click", () => {
           if (!challenge) return;
@@ -3730,6 +3801,8 @@
         StorageAdapter.set("y6_reading_" + todayStr(), {
           date: todayStr(),
           sig: challenge.sig,
+          genreId: challenge.genre.id,
+          genreLabel: `${challenge.genre.emoji} ${challenge.genre.label}`,
           wordIds: challenge.words.map(w => w.id),
           passage: challenge.passagePlain,
           score,
@@ -4218,7 +4291,7 @@
           return `
             <div style="padding:10px 12px;border-radius:12px;background:#f5f3ff;border:1px solid rgba(124,108,240,.22);display:grid;gap:4px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:13px;color:#5b21b6;">📖 Reading Result: ${rRec.score}/${rRec.total || 3}</strong>
+                <strong style="font-size:13px;color:#5b21b6;">📖 Reading${rRec.genreLabel ? ` (${esc(rRec.genreLabel)})` : ""}: ${rRec.score}/${rRec.total || 3}</strong>
                 ${qMarks ? `<span class="tiny" style="color:#5b21b6;font-weight:700;">${esc(qMarks)}</span>` : ""}
               </div>
               ${rRec.passage ? `<div style="font-size:12px;color:#334155;line-height:1.5;">${esc(rRec.passage)}</div>` : ""}
@@ -4314,7 +4387,7 @@
       const qMarks = Array.isArray(rRec.details)
         ? rRec.details.map((q, i) => `Q${i + 1} ${q.ok ? "✓" : "✗"}`).join(" · ")
         : "";
-      lines.push("", `📖 Reading Quiz: ${rRec.score}/${rRec.total || 3}${qMarks ? ` (${qMarks})` : ""}`);
+      lines.push("", `📖 Reading${rRec.genreLabel ? ` (${rRec.genreLabel})` : ""}: ${rRec.score}/${rRec.total || 3}${qMarks ? ` (${qMarks})` : ""}`);
     } else {
       lines.push("", "📖 Reading Quiz: Not finished yet");
     }
