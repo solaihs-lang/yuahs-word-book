@@ -1132,6 +1132,63 @@
   .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .field { display: grid; gap: 5px; }
   .field label { font-size: 15.5px; font-weight: 700; color: var(--ink-2); }
+
+  /* Session Report Modal */
+  .report-modal { max-width: 640px; gap: 12px; }
+  .report-box {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .report-box.tint { background: var(--surface-tint); border-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .report-box.warn { background: var(--amber-soft); border-color: rgba(185, 129, 20, .3); }
+  .report-box.good { background: var(--sage-soft); border-color: rgba(75, 122, 86, .28); }
+  .report-box-title { font-size: 18px; font-weight: 800; color: var(--ink); }
+  .report-step-row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 17px; line-height: 1.45; }
+  .report-step-name { font-weight: 800; color: var(--ink); }
+  .report-step-val { color: var(--ink-2); overflow-wrap: anywhere; }
+  .report-item {
+    display: grid;
+    gap: 3px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 16.5px;
+    line-height: 1.5;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .report-list { margin: 0; padding-left: 22px; display: grid; gap: 7px; font-size: 16.5px; line-height: 1.5; overflow-wrap: anywhere; }
+  .report-list li { min-width: 0; }
+  .report-code {
+    font-family: var(--mono);
+    font-size: 15.5px;
+    background: var(--surface-soft);
+    padding: 1px 6px;
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+  .report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .report-actions .btn-mint,
+  .report-actions .btn-secondary {
+    min-height: 46px;
+    padding: 4px 10px;
+    font-weight: 800;
+    font-size: 16.5px;
+    text-align: center;
+    text-decoration: none;
+    line-height: 1.25;
+    min-width: 0;
+  }
+  @media (max-width: 420px) {
+    .report-actions { grid-template-columns: 1fr 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -1359,6 +1416,16 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="field">
+          <label for="setEmailDad">Daddy Email (Session Report)</label>
+          <input type="email" id="setEmailDad" autocomplete="off" placeholder="e.g. parent@example.com">
+        </div>
+        <div class="field">
+          <label for="setEmailMom">Mommy Email (Session Report)</label>
+          <input type="email" id="setEmailMom" autocomplete="off" placeholder="e.g. parent@example.com">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div class="field">
           <label for="setDailyCount">Words per day (3–10)</label>
           <select id="setDailyCount">
             <option value="3">3 words</option>
@@ -1410,6 +1477,23 @@
       <button class="btn-icon" data-close="quizModal" type="button" aria-label="Close">✕</button>
     </div>
     <div id="quizBody" style="display:grid;gap:12px;"></div>
+  </div>
+</div>
+
+<!-- Today's Session Report Modal -->
+<div class="modal-backdrop" id="sessionReportModal" aria-hidden="true">
+  <div class="modal report-modal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="row-between" style="gap:8px;align-items:center;">
+      <h3 class="card-title" id="reportModalTitle" style="font-size:22px;margin:0;">📝 Today’s Session Report</h3>
+      <button class="btn-icon" data-close="sessionReportModal" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="sessionReportBody" style="display:grid;gap:10px;min-width:0;"></div>
+    <div class="report-actions">
+      <button class="btn-mint" id="btnReportSms" type="button">💬 Send iMessage</button>
+      <a class="btn-secondary" id="btnReportEmail" href="#">✉️ Send Email</a>
+      <button class="btn-secondary" id="btnReportCalendar" type="button">📅 View Calendar</button>
+      <button class="btn-secondary" id="btnReportClose" type="button">Close</button>
+    </div>
   </div>
 </div>
 
@@ -2608,6 +2692,8 @@
       reward100: StorageAdapter.get("y6_cfg_r100", "100-Day 500-Word Master! Family grand celebration"),
       waDad: String(StorageAdapter.get("y6_cfg_wa_dad", "")).trim(),
       waMom: String(StorageAdapter.get("y6_cfg_wa_mom", "")).trim(),
+      emailDad: String(StorageAdapter.get("y6_cfg_email_dad", "")).trim(),
+      emailMom: String(StorageAdapter.get("y6_cfg_email_mom", "")).trim(),
       pin: String(StorageAdapter.get("y6_cfg_pin", "1234")),
       memo: StorageAdapter.get("y6_cfg_memo", "")
     };
@@ -2615,7 +2701,10 @@
   function getProg(wordId) {
     return StorageAdapter.get("y6_prog_" + wordId, {
       done: false, stickerEarned: false, box: 0, nextDue: null,
-      sentence: "", ctText: "", shadowCount: 0, wrongCount: 0, updatedAt: null
+      sentence: "", sentBest: "", ctText: "", shadowCount: 0, wrongCount: 0, updatedAt: null,
+      sentReviewed: false, sentScore: null, grammarDetails: [],
+      grammarQuizScore: null, grammarQuizTotal: 0, grammarQuizMissed: [],
+      ctReviewed: false, ctScore: null, ctLevel: "", ctMsg: "", ctTips: [], ctChecks: []
     });
   }
   function saveProg(wordId, patch) {
@@ -4015,13 +4104,21 @@
       $("btnEvalSent")?.addEventListener("click", () => {
         const val = inp.value.trim();
         if (!val) { toast("Write one English sentence first."); return; }
-        saveProg(item.id, { sentence: val, sentReviewed: true });
+        saveProg(item.id, { sentence: val, sentReviewed: true, sentBest: val });
         if (ui.sentFeedback) ui.sentPrev = { ...ui.sentFeedback };
         const res = SentenceEvaluator.evaluate(item, val);
         res.text = val;
         ui.sentFeedback = res;
         ui.grammarQuizAns = {};
         ui.grammarQuizChecked = false;
+        saveProg(item.id, {
+          sentScore: res.score,
+          sentLevel: res.level,
+          grammarDetails: (res.grammarDetails || []).map(g => ({ rule: g.rule, wrong: g.wrong, whyKo: g.whyKo, tipKo: g.tipKo, quizKey: g.quizKey })),
+          grammarQuizScore: null,
+          grammarQuizTotal: 0,
+          grammarQuizMissed: []
+        });
         renderMissionCard();
       });
       document.querySelectorAll("[data-toggle-lec]").forEach(btn => {
@@ -4045,6 +4142,14 @@
         if (left > 0) { toast(`3문제를 모두 골라 주세요! (${left}개 남음)`); return; }
         ui.grammarQuizChecked = true;
         const sc = gqList.filter(q => ans[q.id] === q.ans).length;
+        const missed = gqList.filter(q => ans[q.id] !== q.ans).map(q => ({
+          key: q.key,
+          prompt: q.prompt,
+          explainKo: q.explainKo,
+          pickedText: q.opts[ans[q.id]] || "",
+          correctText: q.opts[q.ans] || ""
+        }));
+        saveProg(item.id, { grammarQuizScore: sc, grammarQuizTotal: gqList.length, grammarQuizMissed: missed });
         toast(`문법 문제 채점 완료: ${sc}/3!`);
         renderMissionCard();
       });
@@ -4071,7 +4176,12 @@
         res.text = val;
         if (!res.blocked && ui.ctFeedback && !ui.ctFeedback.blocked) ui.ctPrev = { ...ui.ctFeedback };
         ui.ctFeedback = res;
-        if (!res.blocked) saveProg(item.id, { ctText: val, ctReviewed: true });
+        if (!res.blocked) saveProg(item.id, {
+          ctText: val, ctReviewed: true,
+          ctScore: res.score, ctLevel: res.level, ctMsg: res.msg,
+          ctTips: (res.tips || []).slice(0, 4),
+          ctChecks: (res.checks || []).map(c => ({ ok: !!c.ok, label: c.label }))
+        });
         else toast("English only, please!");
         renderMissionCard();
       });
@@ -4108,6 +4218,7 @@
           stickerEarned: true,
           box: nextBox,
           nextDue: addDays(todayStr(), nextBox === 1 ? 2 : nextBox === 2 ? 5 : 14),
+          sentBest: prev.sentBest || prev.sentence || "",
           ctText: val || prev.ctText,
           ctReviewed: true
         });
@@ -4233,6 +4344,7 @@
           sticker: skin,
           passedGate: false
         });
+        StorageAdapter.set("y6_report_" + d, buildSessionReportData(d, { fresh: true }));
         ui.pickedStickerId = d;
         ui.calSelectedDate = d;
         ui.calYear = Number(d.slice(0, 4));
@@ -4246,6 +4358,7 @@
           banner.classList.remove("hidden");
         }
         window.scrollTo({ top: 0, behavior: "smooth" });
+        openSessionReport(d);
       });
       $("btnGoStickers")?.addEventListener("click", () => {
         ui.calSelectedDate = todayStr();
@@ -4528,6 +4641,8 @@
     $("setReward100").value = cfg.reward100;
     if ($("setWaDad")) $("setWaDad").value = cfg.waDad || "";
     if ($("setWaMom")) $("setWaMom").value = cfg.waMom || "";
+    if ($("setEmailDad")) $("setEmailDad").value = cfg.emailDad || "";
+    if ($("setEmailMom")) $("setEmailMom").value = cfg.emailMom || "";
     $("setDailyCount").value = String(cfg.dailyCount);
     $("setAdvCount").value = String(cfg.advCount);
     $("setNewPin").value = "";
@@ -4661,6 +4776,7 @@
         </div>
         ${selSticker ? `
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn-primary" id="btnCalViewReport" type="button" style="min-height:34px;padding:0 10px;font-size:15px;">📝 View Report</button>
             ${(() => {
               const cfg = getCfg();
               if (cfg.waDad && cfg.waMom) {
@@ -4709,6 +4825,7 @@
             </div>`;
         }).join("") : `<div class="tiny muted">No detailed word records saved for this date.</div>`}
       </div>`;
+    $("btnCalViewReport")?.addEventListener("click", () => openSessionReport(sel));
     $("btnCalWaDad")?.addEventListener("click", () => openWhatsAppShare(sel, "dad"));
     $("btnCalWaMom")?.addEventListener("click", () => openWhatsAppShare(sel, "mom"));
     $("btnCalWaAny")?.addEventListener("click", () => openWhatsAppShare(sel, "auto"));
@@ -4762,31 +4879,350 @@
   }
   $("btnCalStartStudy")?.addEventListener("click", startStudyFromCalendar);
   $("btnCalBannerNext")?.addEventListener("click", startStudyFromCalendar);
+  /* ---------- Session Report (today's learning summary) ---------- */
+  const REPORT_VERSION = 1;
+  const REPORT_READING_Q_TYPES = ["Fill in the blank", "Meaning in context", "Reading detail check"];
+  const REPORT_TIPS = {
+    cap_i: { en: "Always write “I” as a capital letter.", ko: "‘나’를 뜻하는 I는 문장 중간에서도 항상 대문자로 써요." },
+    dup_word: { en: "Read your sentence once to catch repeated words.", ko: "쓴 문장을 소리 내어 한 번 읽고 같은 단어가 두 번 들어가지 않았는지 확인해요." },
+    punct: { en: "No space before a period or comma; one space after it. End every sentence with . ! or ?", ko: "마침표·쉼표 앞에는 띄어쓰기 없이 붙이고 뒤에만 한 칸 띄워요. 문장 끝에는 . ! ?를 꼭 붙여요." },
+    article: { en: "Use “an” before a vowel sound (an apple) and “a” before a consonant sound (a book).", ko: "뒤 단어가 모음 소리로 시작하면 an, 자음 소리면 a를 써요." },
+    sva_sg: { en: "After he / she / it, add -s or -es to the verb (have → has, go → goes, do → does).", ko: "he / she / it 뒤 동사에는 -s/-es를 붙여요 (have→has, go→goes, do→does)." },
+    sva_pl: { en: "After we / they / you, use are, were, do (not is, was, does).", ko: "we / they / you 뒤에는 are / were / do를 써요." },
+    spelling: { en: "Check tricky spellings: because, received, a lot, do not, the.", ko: "자주 틀리는 철자를 확인해요: because, received, a lot, do not, the." }
+  };
+
+  function buildSessionReportData(dateStr, opts = {}) {
+    const d = dateStr || todayStr();
+    if (!opts.fresh) {
+      const snap = StorageAdapter.get("y6_report_" + d, null);
+      if (snap && snap.version === REPORT_VERSION && snap.date === d) return snap;
+    }
+    const days = getCompletedDays();
+    const stickerEarned = days.includes(d);
+    const sticker = stickerEarned ? getDayEmoji(d) : "";
+    const words = getWordsForDate(d);
+    const total = words.length;
+    const rRec = getReadingState(d);
+    const wordRows = words.map(w => ({ w, p: getProg(w.id) }));
+
+    const doneCount = wordRows.filter(({ p }) => p.done || p.stickerEarned).length;
+    const pronDone = wordRows.filter(({ p }) => (p.shadowCount || 0) >= 1).length;
+    const sentDone = wordRows.filter(({ p }) => !!(p.sentReviewed && (p.sentBest || p.sentence))).length;
+    const ctDone = wordRows.filter(({ p }) => !!(p.ctReviewed && p.ctText)).length;
+    const ctSpecific = wordRows.filter(({ p }) => typeof p.ctScore === "number" && p.ctScore >= 4).length;
+
+    let grammarCount = 0;
+    const writingFixes = [];
+    const quizScores = [];
+    const quizMissed = [];
+    const tipKeys = [];
+    wordRows.forEach(({ w, p }) => {
+      const details = Array.isArray(p.grammarDetails) ? p.grammarDetails : [];
+      if (p.sentReviewed && details.length) {
+        grammarCount += details.length;
+        details.forEach(g => {
+          writingFixes.push({
+            word: w.word, wordId: w.id,
+            sentence: (p.sentBest || p.sentence || "").trim(),
+            rule: g.rule || "", wrong: g.wrong || "", whyKo: g.whyKo || "", tipKo: g.tipKo || "", quizKey: g.quizKey || ""
+          });
+          if (g.quizKey && REPORT_TIPS[g.quizKey] && !tipKeys.includes(g.quizKey)) tipKeys.push(g.quizKey);
+        });
+      }
+      if (typeof p.grammarQuizScore === "number" && p.grammarQuizTotal) {
+        quizScores.push({ word: w.word, score: p.grammarQuizScore, total: p.grammarQuizTotal });
+        if (Array.isArray(p.grammarQuizMissed)) {
+          p.grammarQuizMissed.forEach(m => quizMissed.push({ ...m, word: w.word }));
+        }
+      }
+    });
+    const quizScoreSum = quizScores.reduce((a, b) => a + b.score, 0);
+    const quizTotalSum = quizScores.reduce((a, b) => a + b.total, 0);
+
+    let reading = null;
+    if (rRec) {
+      const rWords = (rRec.wordIds || []).map(id => WORD_MAP[id]).filter(Boolean);
+      const rDetails = Array.isArray(rRec.details) ? rRec.details : [];
+      const marks = rDetails.map((q, i) => `Q${i + 1} ${q.ok ? "✓" : "✗"}`).join(" · ");
+      const wrong = [];
+      rDetails.forEach((q, i) => {
+        if (q.ok) return;
+        const qid = q.id || `q${i + 1}`;
+        const num = Number(String(qid).replace(/[^0-9]/g, "")) - 1;
+        const qi = Number.isFinite(num) && num >= 0 ? num : i;
+        const w = rWords[qi] || rWords[rWords.length - 1] || rWords[0] || null;
+        wrong.push({
+          q: `Q${qi + 1}`,
+          type: REPORT_READING_Q_TYPES[qi] || "Reading question",
+          word: w ? w.word : "",
+          wordKo: w ? w.ko : "",
+          answer: !w ? "" : qi === 0 ? `“${w.word}” (${w.ko})` : `${w.en} (${w.ko})`
+        });
+      });
+      reading = { score: rRec.score, total: rRec.total || 3, marks, wrong, genre: rRec.genreLabel || "" };
+    }
+
+    const reviewWords = [];
+    const pushReview = (w, reason) => {
+      if (!w) return;
+      const hit = reviewWords.find(x => x.id === w.id);
+      if (hit) { if (!hit.reason.includes(reason)) hit.reason += `, ${reason}`; return; }
+      reviewWords.push({ id: w.id, word: w.word, ko: w.ko, reason });
+    };
+    wordRows.forEach(({ w, p }) => {
+      if ((p.wrongCount || 0) > 0) pushReview(w, "Marked for review");
+      else if (p.sentReviewed && Array.isArray(p.grammarDetails) && p.grammarDetails.length) pushReview(w, "Grammar fix");
+      else if (typeof p.ctScore === "number" && p.ctScore < 4) pushReview(w, "CT depth");
+    });
+    if (reading && reading.wrong.length) {
+      const rWords = (rRec.wordIds || []).map(id => WORD_MAP[id]).filter(Boolean);
+      reading.wrong.forEach(x => {
+        const w = rWords.find(y => y.word === x.word);
+        if (w) pushReview(w, "Reading quiz");
+      });
+    }
+
+    const ctRows = wordRows.filter(({ p }) => typeof p.ctScore === "number" && Array.isArray(p.ctChecks) && p.ctChecks.length);
+    const ctMiss = (re) => ctRows.some(({ p }) => p.ctChecks.some(c => !c.ok && re.test(c.label)));
+    const ctNoReason = ctMiss(/reason/i);
+    const ctNoEvidence = ctMiss(/evidence/i);
+    const ctShort = ctMiss(/Complete sentence/i);
+    const ctWeak = ctMiss(/Specific academic phrasing/i);
+    const ctNoFocus = ctMiss(/Answers the question/i);
+
+    const tips = [];
+    const addTip = (key, en, ko) => { if (tips.length < 3 && !tips.some(t => t.key === key)) tips.push({ key, en, ko }); };
+    tipKeys.forEach(k => { const t = REPORT_TIPS[k]; if (t) addTip(k, t.en, t.ko); });
+    if (ctNoFocus) addTip("ct_focus", "Answer the question directly: use the key words from the prompt in your answer.", "질문에 쓰인 핵심 단어를 답안에 넣어 질문에 바로 답해요.");
+    if (ctShort) addTip("ct_short", "Write a full sentence of 10+ words, starting with a capital letter and ending with . ! or ?.", "Critical Thinking 답은 10단어 이상 완전한 문장으로, 대문자로 시작해 마침표로 끝내요.");
+    if (ctNoReason) addTip("ct_reason", "In Critical Thinking, give your idea and then a reason with “because …”.", "Critical Thinking 답은 ‘내 생각 + because 이유’ 두 문장으로 써 보세요.");
+    if (ctNoEvidence) addTip("ct_evidence", "Add one example in Critical Thinking: “For example, …” or “In real life, …”.", "Critical Thinking 답에 ‘For example, …’ 같은 구체적인 예를 한 가지 붙여 보세요.");
+    if (ctWeak) addTip("ct_weak", "Start with a clear claim (In my view, …) instead of “I think …”, and avoid vague words like “good/things”.", "‘I think…’나 ‘good, things’ 같은 막연한 표현 대신 분명한 주장으로 시작해 보세요.");
+    if (quizMissed.length) addTip("quiz_review", "Read the Korean explanation for the grammar quiz questions you missed, then try them once more.", "틀린 문법 확인 문제는 한국어 해설을 다시 읽고 한 번 더 풀어 보세요.");
+    if (reading && reading.wrong.length) addTip("reading_clue", "For Reading Quiz, look for clue words right before and after the blank, and read all 4 choices before choosing.", "독해 문제는 빈칸·질문 단어 앞뒤의 단서를 찾고, 4개 보기를 끝까지 읽고 고르세요.");
+    if (!tips.length) addTip("great", "Great job today! Keep writing one full academic sentence with a reason for every word.", "오늘 아주 잘했어요! 내일도 단어마다 이유를 담은 아카데믹 문장을 하나씩 써 보세요.");
+
+    const sentences = wordRows
+      .map(({ w, p }) => ({
+        wordId: w.id, word: w.word, ko: w.ko,
+        sentence: (p.sentBest || p.sentence || "").trim(),
+        score: typeof p.sentScore === "number" ? p.sentScore : null,
+        reviewed: !!p.sentReviewed
+      }))
+      .filter(x => x.sentence);
+    const scored = sentences.filter(s => s.score !== null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    const topSentences = (scored.length ? scored : sentences).slice(0, 3);
+
+    return {
+      version: REPORT_VERSION,
+      date: d,
+      dateNice: fmtDateNice(d),
+      sticker, stickerEarned,
+      stickerNumber: stickerEarned ? days.indexOf(d) + 1 : 0,
+      totals: { words: total, done: doneCount },
+      steps: {
+        pronounce: { done: pronDone, total },
+        writing: { done: sentDone, total, grammarCount, quizScore: quizTotalSum ? quizScoreSum : null, quizTotal: quizTotalSum },
+        thinking: { done: ctDone, total, specific: ctSpecific },
+        reading: reading ? { score: reading.score, total: reading.total, marks: reading.marks } : null
+      },
+      readingGenre: reading ? reading.genre : "",
+      writingFixes,
+      quizScores,
+      quizMissed,
+      readingWrong: reading ? reading.wrong : [],
+      tips,
+      reviewWords,
+      sentences,
+      topSentences
+    };
+  }
+
+  function buildSessionReportText(dateStr) {
+    const rep = buildSessionReportData(dateStr);
+    const L = [];
+    const P = rep.steps.pronounce, Wr = rep.steps.writing, T = rep.steps.thinking, R = rep.steps.reading;
+    L.push(`📝 Today’s Session Report — ${rep.date}`);
+    L.push(`${rep.stickerEarned ? `Sticker: ${rep.sticker} (Day #${rep.stickerNumber}/100)` : "Sticker: not earned yet"} · ${rep.totals.done}/${rep.totals.words} Words Done`);
+    L.push("");
+    L.push("📋 Steps");
+    L.push(`1. Pronounce: ${P.done}/${P.total} 완료`);
+    const wParts = [`${Wr.done}/${Wr.total} 완료`];
+    if (Wr.grammarCount) wParts.push(`문법 ${Wr.grammarCount}곳 수정`);
+    if (Wr.quizScore !== null) wParts.push(`문법 퀴즈 ${Wr.quizScore}/${Wr.quizTotal}`);
+    L.push(`2. Writing: ${wParts.join(" · ")}`);
+    L.push(`3. Critical Thinking: ${T.done}/${T.total} 완료${T.done ? ` (구체적 ${T.specific}/${T.done})` : ""}`);
+    L.push(`4. Reading Quiz: ${R ? `${R.score}/${R.total}${R.marks ? ` (${R.marks})` : ""}` : "not finished yet"}`);
+    L.push("");
+    L.push("🔍 What to Fix · 틀린 부분");
+    if (!rep.writingFixes.length && !rep.quizScores.length && !rep.readingWrong.length) {
+      L.push("- No mistakes today — clean work! 🎉");
+    }
+    if (rep.writingFixes.length) {
+      L.push("• Writing / Grammar");
+      rep.writingFixes.forEach(f => {
+        L.push(`  - ${f.word} — “${f.sentence}”`);
+        L.push(`    ${f.rule}: ${f.wrong}`);
+        L.push(`    ${f.whyKo}`);
+      });
+    }
+    if (rep.quizScores.length) {
+      const sc = rep.quizScores.reduce((a, b) => a + b.score, 0);
+      const tot = rep.quizScores.reduce((a, b) => a + b.total, 0);
+      L.push(`  - Grammar Quiz: ${sc}/${tot}`);
+      rep.quizMissed.forEach(m => L.push(`    · ${m.word}: ${m.prompt} → 정답: ${m.correctText}`));
+    }
+    if (rep.readingWrong.length) {
+      L.push("• Reading Quiz");
+      rep.readingWrong.forEach(r => L.push(`  - ${r.q} (${r.type}) 오답 — 정답: ${r.answer} · 다시 볼 단어: ${r.word}`));
+    }
+    L.push("");
+    L.push("💡 Next Time Tips · 다음에 개선할 점");
+    rep.tips.forEach((t, i) => L.push(`${i + 1}. ${t.en}\n   ${t.ko}`));
+    if (rep.reviewWords.length) {
+      L.push(`${rep.tips.length + 1}. 📚 내일 복습 단어: ${rep.reviewWords.map(r => r.word).join(", ")}`);
+    }
+    L.push("");
+    L.push("✍️ 오늘 작성한 대표 문장");
+    if (rep.topSentences.length) rep.topSentences.forEach(s => L.push(`- ${s.word}: “${s.sentence}”`));
+    else L.push("- (아직 작성한 문장이 없어요)");
+    return L.join("\n");
+  }
+
+  function buildReportMailto(dateStr) {
+    const d = dateStr || todayStr();
+    const cfg = getCfg();
+    const to = [cfg.emailDad, cfg.emailMom].filter(Boolean).join(",");
+    const subject = `[Yuah's Word Book] Session Report - ${d}`;
+    const body = buildSessionReportText(d);
+    return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  function renderSessionReportModal(dateStr) {
+    const rep = buildSessionReportData(dateStr);
+    const body = $("sessionReportBody");
+    if (!body) return;
+    if ($("reportModalTitle")) {
+      $("reportModalTitle").textContent = rep.date === todayStr() ? "📝 Today’s Session Report" : `📝 Session Report · ${rep.date}`;
+    }
+    const P = rep.steps.pronounce, Wr = rep.steps.writing, T = rep.steps.thinking, R = rep.steps.reading;
+
+    const stepRows = [
+      { name: "1. Pronounce", val: `${P.done}/${P.total} 완료` },
+      { name: "2. Writing", val: [`${Wr.done}/${Wr.total} 완료`, Wr.grammarCount ? `문법 ${Wr.grammarCount}곳 수정` : "", Wr.quizScore !== null ? `문법 퀴즈 ${Wr.quizScore}/${Wr.quizTotal}` : ""].filter(Boolean).join(" · ") },
+      { name: "3. Critical Thinking", val: `${T.done}/${T.total} 완료${T.done ? ` (구체적 ${T.specific}/${T.done})` : ""}` },
+      { name: "4. Reading Quiz", val: R ? `${R.score}/${R.total}${R.marks ? ` · ${R.marks}` : ""}` : "아직 안 했어요" }
+    ].map(r => `<div class="report-step-row"><span class="report-step-name">${esc(r.name)}</span><span class="report-step-val">${esc(r.val)}</span></div>`).join("");
+
+    const hasFix = rep.writingFixes.length || rep.quizScores.length || rep.readingWrong.length;
+    let fixHtml = "";
+    if (!hasFix) {
+      fixHtml = `<div class="report-box good"><div class="report-box-title">🔍 What to Fix · 틀린 부분</div><div style="font-size:16.5px;">No mistakes today — clean work! 오늘 틀린 곳이 없어요. 🎉</div></div>`;
+    } else {
+      const parts = [];
+      if (rep.writingFixes.length) {
+        parts.push(`<div style="font-size:16.5px;font-weight:800;color:var(--ink);">✍️ Writing / Grammar</div>`);
+        rep.writingFixes.forEach(f => {
+          parts.push(`
+            <div class="report-item">
+              <div><strong>${esc(f.word)}</strong> — “${esc(f.sentence)}”</div>
+              <div><span class="report-code">${esc(f.rule)}</span> ${esc(f.wrong)}</div>
+              <div style="color:var(--ink-2);">${esc(f.whyKo)}</div>
+            </div>`);
+        });
+      }
+      if (rep.quizScores.length) {
+        const sc = rep.quizScores.reduce((a, b) => a + b.score, 0);
+        const tot = rep.quizScores.reduce((a, b) => a + b.total, 0);
+        parts.push(`<div style="font-size:16.5px;font-weight:800;color:var(--ink);">🧩 Grammar Quiz: ${sc}/${tot}</div>`);
+        rep.quizMissed.forEach(m => {
+          parts.push(`
+            <div class="report-item">
+              <div><strong>${esc(m.word)}</strong> — ${esc(m.prompt)}</div>
+              <div>정답: ${esc(m.correctText)}</div>
+              <div style="color:var(--ink-2);">${esc(m.explainKo || "")}</div>
+            </div>`);
+        });
+      }
+      if (rep.readingWrong.length) {
+        parts.push(`<div style="font-size:16.5px;font-weight:800;color:var(--ink);">📖 Reading Quiz</div>`);
+        rep.readingWrong.forEach(r => {
+          parts.push(`
+            <div class="report-item">
+              <div><strong>${esc(r.q)} · ${esc(r.type)}</strong> — ✗</div>
+              <div>정답: ${esc(r.answer)}</div>
+              <div style="color:var(--ink-2);">다시 볼 단어: <strong>${esc(r.word)}</strong></div>
+            </div>`);
+        });
+      }
+      fixHtml = `<div class="report-box warn"><div class="report-box-title">🔍 What to Fix · 틀린 부분</div>${parts.join("")}</div>`;
+    }
+
+    const tipItems = rep.tips.map(t => `<li><div>${esc(t.en)}</div><div style="color:var(--ink-2);font-size:15.5px;">${esc(t.ko)}</div></li>`).join("");
+    const reviewItem = rep.reviewWords.length
+      ? `<li>📚 내일 복습 단어: <strong>${esc(rep.reviewWords.map(r => r.word).join(", "))}</strong></li>` : "";
+
+    const sentHtml = rep.topSentences.length
+      ? rep.topSentences.map(s => `
+          <div class="report-item">
+            <div><strong>${esc(s.word)}</strong>${s.score !== null ? ` <span class="badge b-writing">${s.score}/5</span>` : ""}</div>
+            <div>“${esc(s.sentence)}”</div>
+          </div>`).join("")
+      : `<div style="font-size:16.5px;color:var(--ink-2);">아직 작성한 문장이 없어요.</div>`;
+
+    body.innerHTML = `
+      <div class="report-box tint" style="text-align:center;gap:4px;">
+        <div style="font-size:54px;line-height:1.1;">${rep.stickerEarned ? esc(rep.sticker) : "📝"}</div>
+        <div style="font-size:19px;font-weight:800;color:var(--accent);">${esc(rep.dateNice || rep.date)}</div>
+        <div style="font-size:16.5px;color:var(--ink-2);">${rep.stickerEarned ? `Sticker Day #${rep.stickerNumber} / 100 · ` : ""}${rep.totals.done}/${rep.totals.words} Words Done</div>
+      </div>
+      <div class="report-box">
+        <div class="report-box-title">📋 Steps</div>
+        ${stepRows}
+      </div>
+      ${fixHtml}
+      <div class="report-box">
+        <div class="report-box-title">💡 Next Time Tips · 다음에 개선할 점</div>
+        <ol class="report-list">${tipItems}${reviewItem}</ol>
+      </div>
+      <div class="report-box">
+        <div class="report-box-title">✍️ 오늘 작성한 대표 문장</div>
+        ${sentHtml}
+      </div>
+    `;
+
+    const smsBtn = $("btnReportSms");
+    if (smsBtn) smsBtn.onclick = () => openWhatsAppShare(rep.date, "auto");
+    const mailEl = $("btnReportEmail");
+    if (mailEl) {
+      mailEl.setAttribute("href", buildReportMailto(rep.date));
+      mailEl.setAttribute("rel", "noopener");
+    }
+    const calBtn = $("btnReportCalendar");
+    if (calBtn) calBtn.onclick = () => {
+      closeModal("sessionReportModal");
+      ui.calSelectedDate = rep.date;
+      ui.calYear = Number(rep.date.slice(0, 4));
+      ui.calMonth = Number(rep.date.slice(5, 7)) - 1;
+      ui.calEditingSticker = false;
+      switchTab("calendar");
+      renderCalendarTab();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const closeBtn = $("btnReportClose");
+    if (closeBtn) closeBtn.onclick = () => closeModal("sessionReportModal");
+  }
+
+  function openSessionReport(dateStr) {
+    const d = dateStr || todayStr();
+    renderSessionReportModal(d);
+    openModal("sessionReportModal");
+  }
+
   function buildWhatsAppReport(dateStr) {
     const d = dateStr || todayStr();
-    const days = getCompletedDays();
-    const sticker = days.includes(d) ? getDayEmoji(d) : "🌟";
-    const words = getWordsForDate(d);
-    const rRec = getReadingState(d);
-    const lines = [
-      `Hi Daddy & Mommy! I finished my word study today! 🎉`,
-      `📅 ${d} · ${sticker} Sticker #${days.length}/100`,
-      `📚 Words (${words.length}): ${words.map(w => w.word).join(", ") || "completed"}`
-    ];
-    const written = words.filter(w => getProg(w.id).sentence).slice(0, 5);
-    if (written.length) {
-      lines.push("", "✍️ Sentences I wrote:");
-      written.forEach(w => lines.push(`- ${w.word}: "${getProg(w.id).sentence}"`));
-    }
-    if (rRec) {
-      const qMarks = Array.isArray(rRec.details)
-        ? rRec.details.map((q, i) => `Q${i + 1} ${q.ok ? "✓" : "✗"}`).join(" · ")
-        : "";
-      lines.push("", `📖 Reading${rRec.genreLabel ? ` (${rRec.genreLabel})` : ""}: ${rRec.score}/${rRec.total || 3}${qMarks ? ` (${qMarks})` : ""}`);
-    } else {
-      lines.push("", "📖 Reading Quiz: Not finished yet");
-    }
-    return lines.join("\n");
+    return `Hi Daddy & Mommy! I finished my word study today! 🎉\n\n${buildSessionReportText(d)}`;
   }
   function openWhatsAppShare(dateStr, who) {
     const cfg = getCfg();
@@ -4881,6 +5317,8 @@
     StorageAdapter.set("y6_cfg_r100", $("setReward100").value.trim() || "100-sticker grand reward");
     if ($("setWaDad")) StorageAdapter.set("y6_cfg_wa_dad", $("setWaDad").value.trim());
     if ($("setWaMom")) StorageAdapter.set("y6_cfg_wa_mom", $("setWaMom").value.trim());
+    if ($("setEmailDad")) StorageAdapter.set("y6_cfg_email_dad", $("setEmailDad").value.trim());
+    if ($("setEmailMom")) StorageAdapter.set("y6_cfg_email_mom", $("setEmailMom").value.trim());
     StorageAdapter.set("y6_cfg_daily", Number($("setDailyCount").value));
     StorageAdapter.set("y6_cfg_adv", Number($("setAdvCount").value));
     const np = $("setNewPin").value.trim();
@@ -4918,6 +5356,7 @@
         k.startsWith("y6_sticker_skin_") ||
         k.startsWith("y6_history_") ||
         k.startsWith("y6_reading_") ||
+        k.startsWith("y6_report_") ||
         k === "y6_completed_days" ||
         k === "y6_last_completed_session" ||
         k === "y6_board_slots" ||
