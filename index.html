@@ -1174,6 +1174,35 @@
     border-radius: 6px;
     overflow-wrap: anywhere;
   }
+  .report-word-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .report-word-item {
+    display: grid;
+    gap: 4px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .report-word-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+  .report-badge {
+    display: inline-block;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .report-badge.done { background: var(--mint-soft); color: var(--mint); border-color: color-mix(in srgb, var(--mint) 30%, transparent); }
+  .report-badge.grammar { background: var(--amber-soft); color: var(--amber); border-color: rgba(185, 129, 20, .3); }
+  .report-badge.review { background: var(--peach-soft); color: var(--peach); border-color: color-mix(in srgb, var(--peach) 30%, transparent); }
+  .report-badge.progress { background: var(--surface-soft); color: var(--ink-2); border-color: var(--line); }
+  @media (max-width: 480px) {
+    .report-word-list { grid-template-columns: 1fr; }
+  }
   .report-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .report-actions .btn-mint,
   .report-actions .btn-secondary {
@@ -4880,10 +4909,21 @@
   $("btnCalStartStudy")?.addEventListener("click", startStudyFromCalendar);
   $("btnCalBannerNext")?.addEventListener("click", startStudyFromCalendar);
   /* ---------- Session Report (today's learning summary) ---------- */
-  const REPORT_VERSION = 1;
+  const REPORT_VERSION = 2;
   const REPORT_READING_Q_TYPES = ["Fill in the blank", "Meaning in context", "Reading detail check"];
+  const REPORT_QUIZ_LABELS = {
+    article: "관사 a/an",
+    sva_sg: "3인칭 단수 동사 -s",
+    sva_pl: "복수 주어 are/do",
+    spelling: "철자·축약형",
+    punct: "문장부호·마침표",
+    cap_i: "대문자 I",
+    cap_start: "문장 시작 대문자",
+    dup_word: "단어 중복"
+  };
   const REPORT_TIPS = {
     cap_i: { en: "Always write “I” as a capital letter.", ko: "‘나’를 뜻하는 I는 문장 중간에서도 항상 대문자로 써요." },
+    cap_start: { en: "Start every sentence with a capital letter.", ko: "문장은 항상 첫 글자를 대문자로 시작해요." },
     dup_word: { en: "Read your sentence once to catch repeated words.", ko: "쓴 문장을 소리 내어 한 번 읽고 같은 단어가 두 번 들어가지 않았는지 확인해요." },
     punct: { en: "No space before a period or comma; one space after it. End every sentence with . ! or ?", ko: "마침표·쉼표 앞에는 띄어쓰기 없이 붙이고 뒤에만 한 칸 띄워요. 문장 끝에는 . ! ?를 꼭 붙여요." },
     article: { en: "Use “an” before a vowel sound (an apple) and “a” before a consonant sound (a book).", ko: "뒤 단어가 모음 소리로 시작하면 an, 자음 소리면 a를 써요." },
@@ -4932,8 +4972,14 @@
       }
       if (typeof p.grammarQuizScore === "number" && p.grammarQuizTotal) {
         quizScores.push({ word: w.word, score: p.grammarQuizScore, total: p.grammarQuizTotal });
-        if (Array.isArray(p.grammarQuizMissed)) {
-          p.grammarQuizMissed.forEach(m => quizMissed.push({ ...m, word: w.word }));
+        const missed = Array.isArray(p.grammarQuizMissed) ? p.grammarQuizMissed : [];
+        if (missed.length) {
+          const labels = [];
+          missed.forEach(m => {
+            const label = REPORT_QUIZ_LABELS[m.key] || m.key || "문법 문제";
+            if (!labels.includes(label)) labels.push(label);
+          });
+          quizMissed.push({ word: w.word, score: p.grammarQuizScore, total: p.grammarQuizTotal, count: missed.length, labels });
         }
       }
     });
@@ -4993,14 +5039,19 @@
 
     const tips = [];
     const addTip = (key, en, ko) => { if (tips.length < 3 && !tips.some(t => t.key === key)) tips.push({ key, en, ko }); };
-    tipKeys.forEach(k => { const t = REPORT_TIPS[k]; if (t) addTip(k, t.en, t.ko); });
-    if (ctNoFocus) addTip("ct_focus", "Answer the question directly: use the key words from the prompt in your answer.", "질문에 쓰인 핵심 단어를 답안에 넣어 질문에 바로 답해요.");
-    if (ctShort) addTip("ct_short", "Write a full sentence of 10+ words, starting with a capital letter and ending with . ! or ?.", "Critical Thinking 답은 10단어 이상 완전한 문장으로, 대문자로 시작해 마침표로 끝내요.");
-    if (ctNoReason) addTip("ct_reason", "In Critical Thinking, give your idea and then a reason with “because …”.", "Critical Thinking 답은 ‘내 생각 + because 이유’ 두 문장으로 써 보세요.");
-    if (ctNoEvidence) addTip("ct_evidence", "Add one example in Critical Thinking: “For example, …” or “In real life, …”.", "Critical Thinking 답에 ‘For example, …’ 같은 구체적인 예를 한 가지 붙여 보세요.");
-    if (ctWeak) addTip("ct_weak", "Start with a clear claim (In my view, …) instead of “I think …”, and avoid vague words like “good/things”.", "‘I think…’나 ‘good, things’ 같은 막연한 표현 대신 분명한 주장으로 시작해 보세요.");
-    if (quizMissed.length) addTip("quiz_review", "Read the Korean explanation for the grammar quiz questions you missed, then try them once more.", "틀린 문법 확인 문제는 한국어 해설을 다시 읽고 한 번 더 풀어 보세요.");
+    // Grammar-rule tips from the actual mistakes (up to 2), then one Critical Thinking tip,
+    // then a Reading tip / quiz review tip, then any remaining grammar-rule tips.
+    tipKeys.slice(0, 2).forEach(k => { const t = REPORT_TIPS[k]; if (t) addTip(k, t.en, t.ko); });
+    const ctEn = [], ctKo = [];
+    if (ctNoFocus) { ctEn.push("use the key words from the question"); ctKo.push("질문 핵심 단어 넣기"); }
+    if (ctShort) { ctEn.push("write a full sentence of 10+ words"); ctKo.push("10단어 이상 완전한 문장"); }
+    if (ctNoReason) { ctEn.push("add a reason with “because …”"); ctKo.push("because로 이유 붙이기"); }
+    if (ctNoEvidence) { ctEn.push("add one example (“For example, …”)"); ctKo.push("For example 예 들기"); }
+    if (ctWeak) { ctEn.push("start with a clear claim instead of “I think …”"); ctKo.push("‘I think…’ 대신 분명한 주장으로 시작"); }
+    if (ctEn.length) addTip("ct", `In Critical Thinking, ${ctEn.join(", ")}.`, `Critical Thinking 답은 이렇게 써 보세요: ${ctKo.join(" · ")}.`);
     if (reading && reading.wrong.length) addTip("reading_clue", "For Reading Quiz, look for clue words right before and after the blank, and read all 4 choices before choosing.", "독해 문제는 빈칸·질문 단어 앞뒤의 단서를 찾고, 4개 보기를 끝까지 읽고 고르세요.");
+    if (quizMissed.length) addTip("quiz_review", "Read the Korean explanation for the grammar quiz questions you missed, then try them once more.", "틀린 문법 확인 문제는 한국어 해설을 다시 읽고 한 번 더 풀어 보세요.");
+    tipKeys.slice(2).forEach(k => { const t = REPORT_TIPS[k]; if (t) addTip(k, t.en, t.ko); });
     if (!tips.length) addTip("great", "Great job today! Keep writing one full academic sentence with a reason for every word.", "오늘 아주 잘했어요! 내일도 단어마다 이유를 담은 아카데믹 문장을 하나씩 써 보세요.");
 
     const sentences = wordRows
@@ -5013,6 +5064,17 @@
       .filter(x => x.sentence);
     const scored = sentences.filter(s => s.score !== null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     const topSentences = (scored.length ? scored : sentences).slice(0, 3);
+
+    const reviewReasonById = new Map(reviewWords.map(r => [r.id, r.reason]));
+    const wordList = wordRows.map(({ w, p }) => {
+      const done = !!(p.done || p.stickerEarned);
+      const badges = [];
+      if (done) badges.push({ text: "✓ 완료", kind: "done" });
+      if (p.sentReviewed && Array.isArray(p.grammarDetails) && p.grammarDetails.length) badges.push({ text: "문법 체크", kind: "grammar" });
+      if (reviewReasonById.has(w.id)) badges.push({ text: "복습 필요", kind: "review" });
+      if (!done) badges.push({ text: "진행 중", kind: "progress" });
+      return { id: w.id, word: w.word, ko: w.ko || "", done, badges };
+    });
 
     return {
       version: REPORT_VERSION,
@@ -5035,7 +5097,8 @@
       tips,
       reviewWords,
       sentences,
-      topSentences
+      topSentences,
+      wordList
     };
   }
 
@@ -5045,6 +5108,16 @@
     const P = rep.steps.pronounce, Wr = rep.steps.writing, T = rep.steps.thinking, R = rep.steps.reading;
     L.push(`📝 Today’s Session Report — ${rep.date}`);
     L.push(`${rep.stickerEarned ? `Sticker: ${rep.sticker} (Day #${rep.stickerNumber}/100)` : "Sticker: not earned yet"} · ${rep.totals.done}/${rep.totals.words} Words Done`);
+    L.push("");
+    L.push(`📚 Words Studied · 오늘 공부한 단어 (${rep.totals.words})`);
+    if (rep.wordList && rep.wordList.length) {
+      rep.wordList.forEach(w => {
+        const badges = (w.badges || []).map(b => b.text).join(" · ");
+        L.push(`- ${w.word}${w.ko ? ` (${w.ko})` : ""}${badges ? ` · ${badges}` : ""}`);
+      });
+    } else {
+      L.push("- (오늘 공부한 단어 기록이 없어요)");
+    }
     L.push("");
     L.push("📋 Steps");
     L.push(`1. Pronounce: ${P.done}/${P.total} 완료`);
@@ -5061,17 +5134,25 @@
     }
     if (rep.writingFixes.length) {
       L.push("• Writing / Grammar");
+      const grouped = [];
       rep.writingFixes.forEach(f => {
-        L.push(`  - ${f.word} — “${f.sentence}”`);
-        L.push(`    ${f.rule}: ${f.wrong}`);
-        L.push(`    ${f.whyKo}`);
+        let g = grouped.find(x => x.wordId === f.wordId);
+        if (!g) { g = { wordId: f.wordId, word: f.word, sentence: f.sentence, items: [] }; grouped.push(g); }
+        g.items.push(f);
+      });
+      grouped.forEach(g => {
+        L.push(`  - ${g.word} — “${g.sentence}”`);
+        g.items.forEach(f => {
+          L.push(`    · ${f.rule}: ${f.wrong}`);
+          L.push(`      ${f.whyKo}`);
+        });
       });
     }
     if (rep.quizScores.length) {
       const sc = rep.quizScores.reduce((a, b) => a + b.score, 0);
       const tot = rep.quizScores.reduce((a, b) => a + b.total, 0);
       L.push(`  - Grammar Quiz: ${sc}/${tot}`);
-      rep.quizMissed.forEach(m => L.push(`    · ${m.word}: ${m.prompt} → 정답: ${m.correctText}`));
+      rep.quizMissed.forEach(m => L.push(`    · ${m.word} — ${m.score}/${m.total} (틀린 문제 ${m.count}개: ${m.labels.join(", ")})`));
     }
     if (rep.readingWrong.length) {
       L.push("• Reading Quiz");
@@ -5123,12 +5204,17 @@
       const parts = [];
       if (rep.writingFixes.length) {
         parts.push(`<div style="font-size:16.5px;font-weight:800;color:var(--ink);">✍️ Writing / Grammar</div>`);
+        const grouped = [];
         rep.writingFixes.forEach(f => {
+          let g = grouped.find(x => x.wordId === f.wordId);
+          if (!g) { g = { wordId: f.wordId, word: f.word, sentence: f.sentence, items: [] }; grouped.push(g); }
+          g.items.push(f);
+        });
+        grouped.forEach(g => {
           parts.push(`
             <div class="report-item">
-              <div><strong>${esc(f.word)}</strong> — “${esc(f.sentence)}”</div>
-              <div><span class="report-code">${esc(f.rule)}</span> ${esc(f.wrong)}</div>
-              <div style="color:var(--ink-2);">${esc(f.whyKo)}</div>
+              <div><strong>${esc(g.word)}</strong> — “${esc(g.sentence)}”</div>
+              ${g.items.map(f => `<div><span class="report-code">${esc(f.rule)}</span> ${esc(f.wrong)}<div style="color:var(--ink-2);">${esc(f.whyKo)}</div></div>`).join("")}
             </div>`);
         });
       }
@@ -5139,9 +5225,8 @@
         rep.quizMissed.forEach(m => {
           parts.push(`
             <div class="report-item">
-              <div><strong>${esc(m.word)}</strong> — ${esc(m.prompt)}</div>
-              <div>정답: ${esc(m.correctText)}</div>
-              <div style="color:var(--ink-2);">${esc(m.explainKo || "")}</div>
+              <div><strong>${esc(m.word)}</strong> — ${m.score}/${m.total} · 틀린 문제 ${m.count}개</div>
+              <div style="color:var(--ink-2);">틀린 유형: ${esc((m.labels || []).join(", "))}</div>
             </div>`);
         });
       }
@@ -5176,6 +5261,14 @@
         <div style="font-size:54px;line-height:1.1;">${rep.stickerEarned ? esc(rep.sticker) : "📝"}</div>
         <div style="font-size:19px;font-weight:800;color:var(--accent);">${esc(rep.dateNice || rep.date)}</div>
         <div style="font-size:16.5px;color:var(--ink-2);">${rep.stickerEarned ? `Sticker Day #${rep.stickerNumber} / 100 · ` : ""}${rep.totals.done}/${rep.totals.words} Words Done</div>
+      </div>
+      <div class="report-box">
+        <div class="report-box-title">📚 Words Studied · 오늘 공부한 단어 (${rep.totals.words})</div>
+        ${(rep.wordList && rep.wordList.length) ? `<div class="report-word-list">${rep.wordList.map(w => `
+          <div class="report-word-item">
+            <div><strong style="font-size:17.5px;">${esc(w.word)}</strong> <span style="color:var(--ink-2);font-size:15.5px;">${esc(w.ko || "")}</span></div>
+            <div class="report-word-badges">${(w.badges || []).map(b => `<span class="report-badge ${esc(b.kind || "progress")}">${esc(b.text)}</span>`).join("")}</div>
+          </div>`).join("")}</div>` : `<div style="font-size:16.5px;color:var(--ink-2);">오늘 공부한 단어 기록이 없어요.</div>`}
       </div>
       <div class="report-box">
         <div class="report-box-title">📋 Steps</div>
